@@ -47,8 +47,30 @@ original is shown left of a divider that follows the pointer. Mouse wheel
 zooms at the cursor, right-drag pans, R or double-click fits, F maximizes
 (Esc leaves); the divider keeps working while zoomed. The bottom bar shows
 the result size and has Center / Maximize, as on the canvas; after a run it
-also shows a red "Result not applied yet" until the result is sent back. Works in both node renderers. It saves nothing permanently (like Preview Image): wire
-the result into Save Image as well to keep every result.
+also shows a red "Result not applied yet" until the result is sent back.
+Works in both node renderers. It saves nothing permanently (like Preview
+Image): wire the result into Save Image as well to keep every result.
+
+Every node has a help page in ComfyUI's node help panel (select the node,
+then the **(i)** button in the toolbar above it, or the node library).
+
+## Example workflow
+
+![SDXL inpaint example workflow](example_workflows/xenoforge-inpaint-sdxl.png)
+
+An SDXL inpaint loop like Forge's *Only masked*: canvas → Inpaint Crop →
+VAE Encode → Set Latent Noise Mask → KSampler → VAE Decode → Inpaint Stitch →
+Inpaint Result (+ Save Image), with Inpaint Size from Mask and Inpaint Steps.
+
+- **Open it:** ComfyUI's **Templates** browser lists it under this pack, or
+  drag the image above (it contains the workflow) or
+  [`example_workflows/xenoforge-inpaint-sdxl.json`](example_workflows/xenoforge-inpaint-sdxl.json)
+  into ComfyUI.
+- **Needs** [ComfyUI-Inpaint-CropAndStitch](https://github.com/lquesada/ComfyUI-Inpaint-CropAndStitch)
+  for Inpaint Crop / Stitch.
+- Pick your SDXL checkpoint in *Load Checkpoint* (the workflow has the
+  placeholder `your_sdxl_model.safetensors`), load an image into the canvas,
+  paint, queue, then **Send to Inpaint Canvas** for the next pass.
 
 ## Getting an image in
 

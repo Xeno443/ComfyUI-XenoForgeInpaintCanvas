@@ -1,0 +1,53 @@
+# XenoForge Inpaint Canvas
+
+A Forge-style inpaint canvas inside the node: load an image, paint the mask,
+and wire `image` and `mask` into your inpaint setup.
+
+## Outputs
+
+- `image` - the loaded image.
+- `mask` - binary: painted coverage of 50 % or more.
+- `mask_soft` - as painted (the same as `mask` apart from anti-aliased stroke
+  edges until brush softness arrives).
+
+## Getting an image in
+
+- **Load image**, drag and drop a file onto the canvas, or paste (Ctrl+V
+  with the pointer over it).
+- **Send to Inpaint Canvas** on Preview Image / Save Image / Inpaint Result,
+  or in the right-click menu of any node showing an image.
+- An image of the same size keeps the mask (as Forge); another size clears it.
+
+## Painting
+
+Shortcuts act while the pointer is over the canvas area.
+
+| Input | Action |
+|---|---|
+| Left drag | Paint |
+| Shift held / **E** | Erase (temporary / toggle) |
+| **W** + wheel | Brush size |
+| **Ctrl + click** | Fill the connected unpainted area (bounded by your strokes) |
+| **Ctrl + Shift + click** | Erase the connected painted area |
+| Wheel | Zoom at the pointer |
+| Right drag | Pan |
+| **R** / Center | Re-center |
+| **F** / Maximize | Maximize to the browser window (**Esc** or **F** to leave) |
+| **Ctrl+Z** / **Ctrl+Y** | Undo / redo (canvas only) |
+| **Ctrl+X** | Clear the mask |
+
+The bottom bar shows the mask size (e.g. `Mask 412×380`): the box around all
+masked areas, in image pixels.
+
+## Empty mask
+
+With *Settings > XenoForge Inpaint Canvas > Abort when the mask is empty* on
+(default), queueing with an empty mask stops before anything runs, with a
+message. Turn it off to pass an empty mask on.
+
+## Typical inpaint chain
+
+Canvas → Inpaint Crop → VAE Encode → Set Latent Noise Mask → KSampler →
+VAE Decode → Inpaint Stitch → Inpaint Result. This matches Forge's *Only
+masked* with *masked content: original*; **Inpaint Size from Mask** gives
+Crop webui-style padding and size, **Inpaint Steps** webui-style steps.
