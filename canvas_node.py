@@ -56,7 +56,7 @@ def _schema(node_id, display_name, description):
         outputs=[
             io.Image.Output("image", display_name="image"),
             io.Mask.Output("mask", display_name="mask", tooltip=f"Binary: painted alpha >= {BINARY_THRESHOLD}"),
-            io.Mask.Output("mask_soft", display_name="mask_soft", tooltip="As painted (soft brush edges kept)"),
+            io.Mask.Output("mask_soft", display_name="mask_soft", tooltip="As painted. The brush has no softness setting yet (planned for a later version), so for now this is the same as mask apart from the anti-aliased stroke edges"),
         ],
     )
 

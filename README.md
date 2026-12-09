@@ -12,7 +12,9 @@ Two nodes (category *image/inpaint*):
 | **XenoForge Inpaint Canvas (Auto-Mask)** | The same canvas plus one-click character / background masking with a segmentation model |
 
 Both output `image` (IMAGE), `mask` (MASK, binary: painted alpha >= 0.5) and
-`mask_soft` (MASK, as painted). The workflow stores only the file names, so
+`mask_soft` (MASK, as painted). A brush softness setting is planned for a
+later version; until then both mask outputs are the same, apart from the
+anti-aliased stroke edges. The workflow stores only the file names, so
 reopening a workflow brings back the image and the mask.
 
 Works with the classic node renderer and with Nodes 2.0.
