@@ -230,6 +230,8 @@ async function uploadBlob(blob, name) {
 // { filename, subfolder, type }, or null. Picks the image selected in the
 // node's grid (imageIndex) or the one under the pointer (overIndex).
 function nodeImageRef(node) {
+    // Our own nodes with their own display (inpaint_result.js) say themselves.
+    if (node.ficImageRef) return node.ficImageRef();
     const idx = node.imageIndex ?? node.overIndex ?? 0;
     const outputs = app.nodeOutputs?.[String(node.id)]?.images || node.images;
     const out = outputs?.[idx] ?? outputs?.[0];
@@ -450,10 +452,203 @@ function maskBox(alpha, w, h) {
 
 const boxCache = new WeakMap(); // undo snapshot -> box (snapshots are never changed)
 
+// ---------- zoomable image area (shared: canvas, Inpaint Result) ----------
+
+// Image area with layered elements: fitted, wheel zoom at the cursor,
+// right-drag pan, R = re-center, F = maximize (Esc leaves), and a bottom bar
+// (info + status | Center, Maximize) styled like Save 3D's menu bar.
+// Subclasses build the DOM - this.root (buildRoot), this.stage,
+// this.bars, this.focusEl, the bottom bar (buildBottomBar) - then call
+// bindViewEvents(), and implement contentSize() / layers(); afterLayout(),
+// canPan() and onPanStart() are optional hooks.
+class ImageArea {
+    constructor() {
+        this.zoom = 1; // relative to "fit"
+        this.panX = 0; // CSS px offset from centered
+        this.panY = 0;
+        this.view = null; // last layout: { base, left, top, dw, dh }
+        this.pan = null; // active right-drag
+    }
+
+    // ----- hooks -----
+    contentSize() { return null; } // { w, h } in image px, or null
+    layers() { return []; } // elements placed in the content box
+    afterLayout() {}
+    canPan() { return !!this.contentSize(); }
+    onPanStart() {}
+
+    // ----- DOM -----
+
+    buildBottomBar(infoChildren) {
+        this.btnCenter = iconButton("center", "Center", "Re-center (R). Mouse wheel = zoom, right-drag = pan");
+        this.btnMax = iconButton("maximize", "Maximize", "Maximize to the browser window (F, Esc to leave)");
+        this.status = el("span", { class: "fic-status" });
+        return el("div", { class: "fic-bar fic-bottom" }, [
+            el("div", { class: "fic-info" }, [...infoChildren, this.status]),
+            el("div", { class: "fic-group" }, [this.btnCenter, this.btnMax]),
+        ]);
+    }
+
+    // Manual popover: showPopover() lifts the area into the browser's top
+    // layer (maximize) without moving it in the DOM; the CSS keeps it as a
+    // normal element while closed.
+    buildRoot(children) {
+        return el("div", { class: "fic-root", popover: "manual" }, children);
+    }
+
+    bindViewEvents() {
+        const { root, stage } = this;
+        // Wheel: only the image area keeps it; the bars swallow it too (as Save
+        // 3D's), so it doesn't zoom the workflow area while over a button.
+        stage.addEventListener("wheel", (e) => { e.stopPropagation(); this.onWheel(e); }, { passive: false });
+        for (const bar of this.bars) bar.addEventListener("wheel", (e) => e.stopPropagation());
+        // Right-drag = pan (anywhere in the image area).
+        stage.addEventListener("pointerdown", (e) => this.startPan(e));
+        stage.addEventListener("pointermove", (e) => this.movePan(e));
+        stage.addEventListener("pointerup", (e) => this.endPan(e));
+        stage.addEventListener("pointercancel", (e) => this.endPan(e));
+        root.addEventListener("toggle", (e) => {
+            if (e.target !== root) return;
+            this.btnMax.classList.toggle("fic-active", e.newState === "open");
+            this.focusEl.focus({ preventScroll: true });
+        });
+        this.btnCenter.addEventListener("click", () => this.resetView());
+        this.btnMax.addEventListener("click", () => this.toggleMaximize());
+        new ResizeObserver(() => this.layout()).observe(stage);
+    }
+
+    // R / F / Esc; true if handled.
+    handleViewKey(e) {
+        const k = e.key.toLowerCase();
+        const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+        if (plain && k === "r") this.resetView();
+        else if (plain && k === "f") { if (!e.repeat) this.toggleMaximize(); }
+        else if (k === "escape" && this.isMaximized()) this.toggleMaximize();
+        else return false;
+        return true;
+    }
+
+    setStatus(text, error) {
+        this.status.textContent = text || "";
+        this.status.title = text || ""; // full text when cut off
+        this.status.classList.toggle("fic-error", !!error);
+        if (error) console.error(TAG, text);
+    }
+
+    // ----- view -----
+
+    // Place the layers in the stage (CSS px of the untransformed layout):
+    // fitted, times zoom, centered, plus pan.
+    layout() {
+        const size = this.contentSize();
+        const sw = this.stage.clientWidth;
+        const sh = this.stage.clientHeight;
+        if (!size || !sw || !sh) return;
+        const base = Math.min(sw / size.w, sh / size.h);
+        const dw = size.w * base * this.zoom;
+        const dh = size.h * base * this.zoom;
+        const left = (sw - dw) / 2 + this.panX;
+        const top = (sh - dh) / 2 + this.panY;
+        for (const e of this.layers()) {
+            e.style.width = `${dw}px`;
+            e.style.height = `${dh}px`;
+            e.style.left = `${left}px`;
+            e.style.top = `${top}px`;
+        }
+        this.view = { base, left, top, dw, dh };
+        this.afterLayout();
+    }
+
+    // Screen px -> stage-local CSS px. getBoundingClientRect includes the
+    // graph's CSS transform (classic overlay or Vue node), clientWidth does not.
+    stageScale() {
+        return this.stage.clientWidth / (this.stage.getBoundingClientRect().width || 1);
+    }
+
+    stagePoint(e) {
+        const r = this.stage.getBoundingClientRect();
+        const k = this.stage.clientWidth / (r.width || 1);
+        return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k };
+    }
+
+    // Wheel = zoom at the cursor.
+    onWheel(e) {
+        if (!e.deltaY) return;
+        e.preventDefault();
+        if (!this.contentSize() || !this.view) return;
+        // deltaMode: 0 = px, 1 = lines (Firefox), 2 = pages. One mouse notch ~ 100 px.
+        const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+        const factor = Math.exp(-Math.max(-300, Math.min(300, px)) * 0.0015);
+        this.zoomAt(this.stagePoint(e), this.zoom * factor);
+    }
+
+    // Zoom so that the image point under p (stage px) stays under p.
+    zoomAt(p, zoom) {
+        const v = this.view;
+        const maxZoom = Math.max(1, MAX_PIXEL_SCALE / v.base);
+        zoom = Math.max(ZOOM_MIN, Math.min(maxZoom, zoom));
+        if (zoom === this.zoom) return;
+        const f = zoom / this.zoom;
+        const dw = v.dw * f;
+        const dh = v.dh * f;
+        this.panX = p.x - (p.x - v.left) * f - (this.stage.clientWidth - dw) / 2;
+        this.panY = p.y - (p.y - v.top) * f - (this.stage.clientHeight - dh) / 2;
+        this.zoom = zoom;
+        this.layout();
+    }
+
+    resetView() {
+        this.zoom = 1;
+        this.panX = 0;
+        this.panY = 0;
+        this.layout();
+    }
+
+    startPan(e) {
+        if (e.button !== 2 || !this.canPan()) return;
+        e.preventDefault();
+        this.stage.setPointerCapture(e.pointerId);
+        this.pan = { id: e.pointerId, x: e.clientX, y: e.clientY, panX: this.panX, panY: this.panY };
+        this.stage.classList.add("fic-panning");
+        this.onPanStart();
+    }
+
+    movePan(e) {
+        if (!this.pan || e.pointerId !== this.pan.id) return;
+        const k = this.stageScale();
+        this.panX = this.pan.panX + (e.clientX - this.pan.x) * k;
+        this.panY = this.pan.panY + (e.clientY - this.pan.y) * k;
+        this.layout();
+    }
+
+    endPan(e) {
+        if (!this.pan || e.pointerId !== this.pan.id) return;
+        if (this.stage.hasPointerCapture(e.pointerId)) this.stage.releasePointerCapture(e.pointerId);
+        this.pan = null;
+        this.stage.classList.remove("fic-panning");
+    }
+
+    // Maximize the whole area to the browser window. The top layer escapes
+    // the graph's transform / clipping in both renderers.
+    isMaximized() {
+        return this.root.matches(":popover-open");
+    }
+
+    toggleMaximize() {
+        try {
+            if (this.isMaximized()) this.root.hidePopover();
+            else this.root.showPopover();
+        } catch (err) {
+            this.setStatus(`maximize failed: ${err.message}`, true);
+        }
+    }
+}
+
 // ---------- editor ----------
 
-class CanvasEditor {
+class CanvasEditor extends ImageArea {
     constructor(node) {
+        super();
         this.node = node;
         this.imageWidget = null; // set in nodeCreated
         this.imageRef = "";
@@ -472,11 +667,6 @@ class CanvasEditor {
         this.drawing = false;
         this.last = null;
         this.overMask = false;
-        this.zoom = 1; // relative to "fit"
-        this.panX = 0; // CSS px offset from centered
-        this.panY = 0;
-        this.view = null; // last layout: { base, left, top, dw, dh }
-        this.pan = null; // active right-drag
         this.buildDom();
     }
 
@@ -509,9 +699,6 @@ class CanvasEditor {
         this.btnUndo = iconButton("undo", "Undo", "Undo (Ctrl+Z)");
         this.btnRedo = iconButton("redo", "Redo", "Redo (Ctrl+Y)");
         this.btnClear = iconButton("trash", "Clear", "Clear the mask (Ctrl+X)");
-        this.btnCenter = iconButton("center", "Center", "Re-center (R). Mouse wheel = zoom, right-drag = pan");
-        this.btnMax = iconButton("maximize", "Maximize", "Maximize to the browser window (F, Esc to leave)");
-        this.status = el("span", { class: "fic-status" });
         this.boxReadout = el("span", { class: "fic-box", title: "Mask size: the box around all masked areas, in image pixels" });
 
         this.image = el("img", { class: "fic-image", draggable: "false" });
@@ -538,14 +725,8 @@ class CanvasEditor {
             el("div", { class: "fic-sep" }),
             group([this.btnUndo, this.btnRedo, this.btnClear]),
         ]);
-        const bottomBar = el("div", { class: "fic-bar fic-bottom" }, [
-            el("div", { class: "fic-info" }, [this.boxReadout, this.status]),
-            group([this.btnCenter, this.btnMax]),
-        ]);
-        // Manual popover: showPopover() lifts the editor into the browser's top
-        // layer (maximize) without moving it in the DOM; the CSS keeps it as a
-        // normal element while closed.
-        this.root = el("div", { class: "fic-root", popover: "manual" }, [topBar, this.stage, bottomBar, this.fileInput]);
+        const bottomBar = this.buildBottomBar([this.boxReadout]);
+        this.root = this.buildRoot([topBar, this.stage, bottomBar, this.fileInput]);
         this.bars = [topBar, bottomBar];
 
         this.mask.width = 1;
@@ -554,7 +735,7 @@ class CanvasEditor {
         this.applyOpacity();
 
         this.bindEvents();
-        new ResizeObserver(() => this.layout()).observe(this.stage);
+        this.bindViewEvents();
         this.updateButtons();
     }
 
@@ -567,12 +748,7 @@ class CanvasEditor {
             root.addEventListener(type, (e) => e.stopPropagation());
         }
         root.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); });
-        // Wheel: only the image area keeps it; over the toolbar / header it still
-        // zooms the workflow area.
-        stage.addEventListener("wheel", (e) => { e.stopPropagation(); this.onWheel(e); }, { passive: false });
-        // The bars swallow the wheel too (as Save 3D's), so it doesn't zoom the
-        // workflow area while over a button.
-        for (const bar of this.bars) bar.addEventListener("wheel", (e) => e.stopPropagation());
+        // Wheel, right-drag pan, Center / Maximize: bindViewEvents (ImageArea).
 
         // Focus: shortcuts, paste and the wheel only act while the image area has focus.
         const focusEl = this.focusEl;
@@ -593,16 +769,6 @@ class CanvasEditor {
             // also a slider / select inside the widget: keys must not stay here
             const a = document.activeElement;
             if (a === focusEl || (FOCUS_SINK && a && a !== document.body && root.contains(a))) a.blur();
-        });
-        // Right-drag = pan (anywhere in the image area).
-        stage.addEventListener("pointerdown", (e) => this.startPan(e));
-        stage.addEventListener("pointermove", (e) => this.movePan(e));
-        stage.addEventListener("pointerup", (e) => this.endPan(e));
-        stage.addEventListener("pointercancel", (e) => this.endPan(e));
-        root.addEventListener("toggle", (e) => {
-            if (e.target !== root) return;
-            this.btnMax.classList.toggle("fic-active", e.newState === "open");
-            focusEl.focus({ preventScroll: true });
         });
         focusEl.addEventListener("blur", () => { this.heldW = false; this.setHeldShift(false); });
         // Key / paste events bubble from the focused image area (or a toolbar control).
@@ -642,8 +808,6 @@ class CanvasEditor {
         this.btnUndo.addEventListener("click", () => this.undo());
         this.btnRedo.addEventListener("click", () => this.redo());
         this.btnClear.addEventListener("click", () => this.clear());
-        this.btnCenter.addEventListener("click", () => this.resetView());
-        this.btnMax.addEventListener("click", () => this.toggleMaximize());
 
         const m = this.mask;
         m.addEventListener("pointerdown", (e) => this.startStroke(e));
@@ -669,9 +833,7 @@ class CanvasEditor {
         else if (mod && k === "x" && !e.shiftKey) this.clear(); // as in Forge Neo
         else if (!mod && !e.altKey && k === "w") this.heldW = true; // W + wheel = brush size
         else if (!mod && !e.altKey && k === "e") { if (!e.repeat) this.setErase(!this.erase); }
-        else if (!mod && !e.altKey && k === "r") this.resetView();
-        else if (!mod && !e.altKey && k === "f") { if (!e.repeat) this.toggleMaximize(); }
-        else if (k === "escape" && this.isMaximized()) this.toggleMaximize();
+        else if (this.handleViewKey(e)) { /* R, F, Esc */ }
         else handled = false;
 
         if (handled) {
@@ -693,83 +855,39 @@ class CanvasEditor {
         // Everything else (e.g. Ctrl+Enter to queue) reaches Comfy.
     }
 
-    // Wheel = zoom at the cursor; W + wheel = brush size.
+    // W + wheel = brush size; else zoom (ImageArea).
     onWheel(e) {
         if (!e.deltaY) return;
-        e.preventDefault();
         if (this.heldW) {
+            e.preventDefault();
             const step = Math.max(2, Math.round(this.brushSize * 0.1));
             this.setBrushSize(this.brushSize - Math.sign(e.deltaY) * step);
             this.moveCursor(e);
             return;
         }
-        if (!this.hasImage() || !this.view) return;
-        // deltaMode: 0 = px, 1 = lines (Firefox), 2 = pages. One mouse notch ~ 100 px.
-        const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
-        const factor = Math.exp(-Math.max(-300, Math.min(300, px)) * 0.0015);
-        this.zoomAt(this.stagePoint(e), this.zoom * factor);
+        super.onWheel(e);
         this.moveCursor(e);
     }
 
-    // Zoom so that the image point under p (stage px) stays under p.
-    zoomAt(p, zoom) {
-        const v = this.view;
-        const maxZoom = Math.max(1, MAX_PIXEL_SCALE / v.base);
-        zoom = Math.max(ZOOM_MIN, Math.min(maxZoom, zoom));
-        if (zoom === this.zoom) return;
-        const f = zoom / this.zoom;
-        const dw = v.dw * f;
-        const dh = v.dh * f;
-        this.panX = p.x - (p.x - v.left) * f - (this.stage.clientWidth - dw) / 2;
-        this.panY = p.y - (p.y - v.top) * f - (this.stage.clientHeight - dh) / 2;
-        this.zoom = zoom;
-        this.layout();
+    // ImageArea hooks: the content is the image + mask.
+    contentSize() {
+        return this.hasImage() ? { w: this.mask.width, h: this.mask.height } : null;
     }
 
-    resetView() {
-        this.zoom = 1;
-        this.panX = 0;
-        this.panY = 0;
-        this.layout();
+    layers() {
+        return [this.image, this.mask];
     }
 
-    startPan(e) {
-        if (e.button !== 2 || this.drawing || !this.hasImage()) return;
-        e.preventDefault();
-        this.stage.setPointerCapture(e.pointerId);
-        this.pan = { id: e.pointerId, x: e.clientX, y: e.clientY, panX: this.panX, panY: this.panY };
+    afterLayout() {
+        this.updateCursorSize();
+    }
+
+    canPan() {
+        return !this.drawing && this.hasImage();
+    }
+
+    onPanStart() {
         this.cursor.style.display = "none";
-        this.stage.classList.add("fic-panning");
-    }
-
-    movePan(e) {
-        if (!this.pan || e.pointerId !== this.pan.id) return;
-        const k = this.stageScale();
-        this.panX = this.pan.panX + (e.clientX - this.pan.x) * k;
-        this.panY = this.pan.panY + (e.clientY - this.pan.y) * k;
-        this.layout();
-    }
-
-    endPan(e) {
-        if (!this.pan || e.pointerId !== this.pan.id) return;
-        if (this.stage.hasPointerCapture(e.pointerId)) this.stage.releasePointerCapture(e.pointerId);
-        this.pan = null;
-        this.stage.classList.remove("fic-panning");
-    }
-
-    // Maximize the whole editor to the browser window. The top layer escapes
-    // the graph's transform / clipping in both renderers.
-    isMaximized() {
-        return this.root.matches(":popover-open");
-    }
-
-    toggleMaximize() {
-        try {
-            if (this.isMaximized()) this.root.hidePopover();
-            else this.root.showPopover();
-        } catch (err) {
-            this.setStatus(`maximize failed: ${err.message}`, true);
-        }
     }
 
     onPaste(e) {
@@ -778,13 +896,6 @@ class CanvasEditor {
         if (!item) return;
         e.preventDefault();
         this.loadImageFile(item.getAsFile());
-    }
-
-    setStatus(text, error) {
-        this.status.textContent = text || "";
-        this.status.title = text || ""; // full text when cut off
-        this.status.classList.toggle("fic-error", !!error);
-        if (error) console.error(TAG, text);
     }
 
     setErase(erase) {
@@ -825,46 +936,11 @@ class CanvasEditor {
         return this.mask.width > 1 && !!this.image.getAttribute("src");
     }
 
-    // Place image + mask in the stage (CSS px of the untransformed layout):
-    // fitted, times zoom, centered, plus pan.
-    layout() {
-        const sw = this.stage.clientWidth;
-        const sh = this.stage.clientHeight;
-        if (!this.hasImage() || !sw || !sh) return;
-        const w = this.mask.width;
-        const h = this.mask.height;
-        const base = Math.min(sw / w, sh / h);
-        const dw = w * base * this.zoom;
-        const dh = h * base * this.zoom;
-        const left = (sw - dw) / 2 + this.panX;
-        const top = (sh - dh) / 2 + this.panY;
-        for (const e of [this.image, this.mask]) {
-            e.style.width = `${dw}px`;
-            e.style.height = `${dh}px`;
-            e.style.left = `${left}px`;
-            e.style.top = `${top}px`;
-        }
-        this.view = { base, left, top, dw, dh };
-        this.updateCursorSize();
-    }
-
     updateCursorSize() {
         const cssWidth = parseFloat(this.mask.style.width) || 0;
         const d = this.mask.width > 1 ? (this.brushSize * cssWidth) / this.mask.width : 0;
         this.cursor.style.width = `${d}px`;
         this.cursor.style.height = `${d}px`;
-    }
-
-    // Screen px -> stage-local CSS px. getBoundingClientRect includes the
-    // graph's CSS transform (classic overlay or Vue node), clientWidth does not.
-    stageScale() {
-        return this.stage.clientWidth / (this.stage.getBoundingClientRect().width || 1);
-    }
-
-    stagePoint(e) {
-        const r = this.stage.getBoundingClientRect();
-        const k = this.stage.clientWidth / (r.width || 1);
-        return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k };
     }
 
     moveCursor(e) {
@@ -1309,7 +1385,7 @@ app.registerExtension({
         {
             id: SETTING_SEND_BUTTON,
             category: ["XenoForge Inpaint Canvas", "Send to", "Button"],
-            name: "Show \"Send to Inpaint Canvas\" button on Preview / Save Image nodes",
+            name: "Show \"Send to Inpaint Canvas\" button on Preview / Save Image / Inpaint Result nodes",
             tooltip: "The node right-click menu entry is always there.",
             type: "boolean",
             defaultValue: true,
@@ -1406,4 +1482,4 @@ export function registerEditorClass(nodeClass, EditorClass) {
     editorClasses.set(nodeClass, EditorClass);
 }
 
-export { CanvasEditor, el, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider };
+export { CanvasEditor, ImageArea, el, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton };

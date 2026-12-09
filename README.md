@@ -19,6 +19,28 @@ reopening a workflow brings back the image and the mask.
 
 Works with the classic node renderer and with Nodes 2.0.
 
+**Inpaint Size from Mask** (same category) gives *Inpaint Crop*
+([ComfyUI-Inpaint-CropAndStitch](https://github.com/lquesada/ComfyUI-Inpaint-CropAndStitch))
+Forge's "Only masked" behaviour:
+- `context_mask` -> Crop's `optional_context_mask`: the mask's bounding box
+  plus `padding` pixels per side, like Forge's "Only masked padding". Set
+  Crop's `context_from_mask_extend_factor` to 1.0.
+- `width` / `height` -> Crop's `output_target_width` / `output_target_height`:
+  shaped like that area, so a tall mask gets a tall crop instead of a square
+  one. Small areas are scaled up to `megapixels` (1.0 = 1024 x 1024); larger
+  ones keep their own size unless `shrink_large` is on. `max_aspect` limits
+  very thin areas; set `multiple` the same as Crop's `output_padding`.
+- The node shows what it received and what it outputs (also in the console).
+
+**Inpaint Result** (same category) shows the result with a "Send to Inpaint
+Canvas" button. Connect `result` (e.g. Inpaint Stitch's output) and,
+optionally, `original` (e.g. the canvas image) for a compare slider: the
+original is shown left of a divider that follows the pointer. Mouse wheel
+zooms at the cursor, right-drag pans, R or double-click fits, F maximizes
+(Esc leaves); the divider keeps working while zoomed. The bottom bar shows
+the result size and has Center / Maximize, as on the canvas. Works in both node renderers. It saves nothing permanently (like Preview Image): wire
+the result into Save Image as well to keep every result.
+
 ## Getting an image in
 
 - **Load image** button, drag and drop a file onto the canvas, or **paste**
