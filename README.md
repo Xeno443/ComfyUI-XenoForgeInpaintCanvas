@@ -4,24 +4,35 @@ A Forge-style inpaint canvas **inside a ComfyUI node**: load an image, paint
 the mask right in the workflow, and wire the node's `image` and `mask` outputs
 into your inpaint setup. No extra dialog, no separate editor window.
 
-Two nodes (category *image/inpaint*):
+> **The example workflows need
+> [ComfyUI-Inpaint-CropAndStitch](https://github.com/lquesada/ComfyUI-Inpaint-CropAndStitch)**
+> (Inpaint Crop / Inpaint Stitch). Install it as well to use them.
 
-| Node | What it adds |
-|---|---|
-| **XenoForge Inpaint Canvas** | The canvas: brush, eraser, fill, zoom, undo |
-| **XenoForge Inpaint Canvas (Auto-Mask)** | The same canvas plus one-click character / background masking with a segmentation model |
+Works with the classic node renderer and with Nodes 2.0. Every node has a
+help page in ComfyUI's node help panel (select the node, then the **(i)**
+button in the toolbar above it, or the node library).
 
-Both output `image` (IMAGE), `mask` (MASK, binary: painted alpha >= 0.5) and
-`mask_soft` (MASK, as painted). A brush softness setting is planned for a
-later version; until then both mask outputs are the same, apart from the
-anti-aliased stroke edges. The workflow stores only the file names, so
-reopening a workflow brings back the image and the mask.
+## Nodes
 
-Works with the classic node renderer and with Nodes 2.0.
+All nodes are in the category *image/inpaint*.
 
-**Inpaint Size from Mask** (same category) gives *Inpaint Crop*
-([ComfyUI-Inpaint-CropAndStitch](https://github.com/lquesada/ComfyUI-Inpaint-CropAndStitch))
-Forge's "Only masked" behaviour:
+### XenoForge Inpaint Canvas
+
+The canvas: brush, eraser, fill, zoom, undo. Outputs `image` (IMAGE), `mask`
+(MASK, binary: painted alpha >= 0.5) and `mask_soft` (MASK, as painted). A
+brush softness setting is planned for a later version; until then both mask
+outputs are the same, apart from the anti-aliased stroke edges. The workflow
+stores only the file names, so reopening a workflow brings back the image
+and the mask.
+
+### XenoForge Inpaint Canvas (Auto-Mask)
+
+The same canvas plus one-click character / background masking with a
+segmentation model (see [Auto-mask](#auto-mask)). Same outputs.
+
+### Inpaint Size from Mask
+
+Gives *Inpaint Crop* Forge's "Only masked" behaviour:
 - `context_mask` -> Crop's `optional_context_mask`: the mask's bounding box
   plus `padding` pixels per side, like Forge's "Only masked padding". Set
   Crop's `context_from_mask_extend_factor` to 1.0.
@@ -32,7 +43,9 @@ Forge's "Only masked" behaviour:
   very thin areas; set `multiple` the same as Crop's `output_padding`.
 - The node shows what it received and what it outputs (also in the console).
 
-**Inpaint Steps** (same category) gives core KSampler Forge's two img2img
+### Inpaint Steps
+
+Gives core KSampler Forge's two img2img
 step modes: by default it runs steps x denoise (Forge's default, e.g. 17 of
 28 steps at denoise 0.6); `exact_steps` on always runs the set steps
 (Forge's "do exactly the number of steps"). Wire its `steps`, `denoise` and
@@ -40,8 +53,9 @@ step modes: by default it runs steps x denoise (Forge's default, e.g. 17 of
 In steps x denoise mode the `denoise` output is slightly adjusted so
 KSampler uses exactly Forge's schedule. The node shows how many steps run.
 
-**Inpaint Result** (same category) shows the result with a "Send to Inpaint
-Canvas" button. Connect `result` (e.g. Inpaint Stitch's output) and,
+### Inpaint Result
+
+Shows the result with a "Send to Inpaint Canvas" button. Connect `result` (e.g. Inpaint Stitch's output) and,
 optionally, `original` (e.g. the canvas image) for a compare slider: the
 original is shown left of a divider that follows the pointer. Mouse wheel
 zooms at the cursor, right-drag pans, R or double-click fits, F maximizes
@@ -50,9 +64,6 @@ the result size and has Center / Maximize, as on the canvas; after a run it
 also shows a red "Result not applied yet" until the result is sent back.
 Works in both node renderers. It saves nothing permanently (like Preview
 Image): wire the result into Save Image as well to keep every result.
-
-Every node has a help page in ComfyUI's node help panel (select the node,
-then the **(i)** button in the toolbar above it, or the node library).
 
 ## Example workflow
 
