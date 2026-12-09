@@ -229,8 +229,8 @@ class AutoMaskEditor extends CanvasEditor {
         this.node.setDirtyCanvas?.(true, true);
     }
 
-    setAmStatus(text, error) {
-        this.setStatus(text, error);
+    setAmStatus(text, error, busy) {
+        this.setStatus(text, error, busy);
     }
 
     setBusy(busy) {
@@ -293,7 +293,9 @@ class AutoMaskEditor extends CanvasEditor {
             const imageRef = this.imageRef;
             if (!imageRef) throw new Error("the image is not uploaded (see the status above)");
             if (!(this.rawValid() && this.raw.model === model)) {
-                this.setAmStatus("running model... (first use downloads it - see the ComfyUI console; waits while a prompt runs)");
+                // Short, yellow; the details are in the hover text.
+                this.setAmStatus("Processing ...", false, true);
+                this.status.title = "Running the model. First use downloads it (see the ComfyUI console); waits while a prompt runs.";
                 const r = await this.fetchRaw(imageRef, model);
                 if (this.imageRef !== imageRef) throw new Error("image changed while the model ran");
                 if (r.w !== this.mask.width || r.h !== this.mask.height) {

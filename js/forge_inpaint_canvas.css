@@ -244,6 +244,11 @@
     opacity: 1;
 }
 
+.fic-root .fic-status.fic-busy {
+    color: #f5c542;
+    opacity: 1;
+}
+
 .fic-root .fic-file {
     display: none;
 }

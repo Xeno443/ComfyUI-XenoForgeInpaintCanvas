@@ -40,8 +40,8 @@ class XenoForgeInpaintSteps(io.ComfyNode):
                 "set steps, plus a seed. Wire steps / denoise / seed into KSampler's inputs."
             ),
             inputs=[
-                io.Int.Input("steps", default=28, min=1, max=10000, tooltip="Sampling steps, as Forge's slider"),
-                io.Float.Input("denoise", default=0.6, min=0.0, max=1.0, step=0.01, tooltip="Denoising strength, as Forge's slider"),
+                io.Int.Input("steps", default=30, min=1, max=10000, tooltip="Sampling steps, as Forge's slider"),
+                io.Float.Input("denoise", default=0.35, min=0.0, max=1.0, step=0.01, tooltip="Denoising strength, as Forge's slider"),
                 io.Boolean.Input(
                     "exact_steps", default=False,
                     tooltip="On = always run the set steps (Forge's 'do exactly the number of steps'). Off = run steps x denoise (Forge's default)",

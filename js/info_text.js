@@ -60,10 +60,7 @@ app.registerExtension({
             // UI only: not in the prompt, not in widgets_values.
             w.serialize = false;
             w.options.serialize = false;
-            if (w.inputEl) {
-                w.inputEl.readOnly = true;
-                w.inputEl.placeholder = "Details appear here after a run";
-            }
+            if (w.inputEl) w.inputEl.readOnly = true; // empty until the first run
             w.value = "";
             // Outputs already known (tab switch): after configure has set the id.
             setTimeout(() => showInfo(this, app.nodeOutputs?.[String(this.id)]), 0);

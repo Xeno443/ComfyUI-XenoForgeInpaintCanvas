@@ -14,56 +14,132 @@ button in the toolbar above it, or the node library).
 
 ## Nodes
 
-All nodes are in the category *image/inpaint*.
+All nodes are in the category *image/inpaint*. Click a picture for the full
+size; each node also has a longer help page in ComfyUI (see above).
 
 ### XenoForge Inpaint Canvas
 
-The canvas: brush, eraser, fill, zoom, undo. Outputs `image` (IMAGE), `mask`
-(MASK, binary: painted alpha >= 0.5) and `mask_soft` (MASK, as painted). A
-brush softness setting is planned for a later version; until then both mask
-outputs are the same, apart from the anti-aliased stroke edges. The workflow
-stores only the file names, so reopening a workflow brings back the image
-and the mask.
+<p align="center"><a href="images/XenoForge_Inpaint_Canvas.png"><img src="images/thumbs/XenoForge_Inpaint_Canvas.jpg" alt="XenoForge Inpaint Canvas"></a></p>
+
+Paint an inpaint mask directly on an image, inside the node. Load an image,
+paint, and wire `image` and `mask` into your inpaint chain; the workflow
+keeps image and mask (by file name) when it is saved and reopened.
+
+- **Load image** - opens a file dialog. You can also drop a file onto the
+  image area, paste with Ctrl+V, or use *Send to Inpaint Canvas* on another
+  node.
+- **Brush / Eraser** - paint or erase the mask (E toggles, hold Shift for a
+  temporary eraser).
+- **Size slider** - brush size in image pixels, 1-300 (also W + mouse wheel).
+- **Undo / Redo** - undo for the canvas only (Ctrl+Z / Ctrl+Y); the number
+  of steps is in the settings.
+- **Clear** - removes the whole mask (Ctrl+X).
+- **Center** - fits the image back into the view (R).
+- **Maximize** - shows the editor in the whole browser window (F, Esc to
+  leave).
+- **Bottom bar** - the mask size (e.g. `Mask 412×380`, the box around all
+  masked pixels) and status messages.
+- **Outputs** - `image`; `mask` (binary: painted coverage of 50 % or more);
+  `mask_soft` (as painted - the same as `mask` apart from anti-aliased stroke
+  edges until brush softness arrives).
+
+All shortcuts: [Painting](#painting).
 
 ### XenoForge Inpaint Canvas (Auto-Mask)
 
-The same canvas plus one-click character / background masking with a
-segmentation model (see [Auto-mask](#auto-mask)). Same outputs.
+<p align="center"><a href="images/XenoForge_Inpaint_Canvas_Automask.png"><img src="images/thumbs/XenoForge_Inpaint_Canvas_Automask.jpg" alt="XenoForge Inpaint Canvas (Auto-Mask)"></a></p>
+
+The same canvas plus one-click masking of the character or the background
+with a segmentation model - a quick start for a clean subject mask that you
+then refine by hand.
+
+- **Everything of the canvas node** above, plus:
+- **model** - the segmentation model (which ones appear: settings; see
+  [Models](#models)).
+- **grow** - grows (+) or shrinks (-) the auto-mask, -32 to 32 pixels.
+- **threshold** - how sure the model must be that a pixel is the subject,
+  1-254 (default 128); higher = tighter mask.
+- **Mask character** - replaces the mask with a mask of the main subject.
+- **Mask background** - the same, inverted.
+- While the model runs, the bottom bar shows a yellow **Processing ...**
+  (the first use of a model downloads it).
+
+More: [Auto-mask](#auto-mask).
 
 ### Inpaint Size from Mask
 
-Gives *Inpaint Crop* Forge's "Only masked" behaviour:
-- `context_mask` -> Crop's `optional_context_mask`: the mask's bounding box
-  plus `padding` pixels per side, like Forge's "Only masked padding". Set
-  Crop's `context_from_mask_extend_factor` to 1.0.
-- `width` / `height` -> Crop's `output_target_width` / `output_target_height`:
-  shaped like that area, so a tall mask gets a tall crop instead of a square
-  one. Small areas are scaled up to `megapixels` (1.0 = 1024 x 1024); larger
-  ones keep their own size unless `shrink_large` is on. `max_aspect` limits
-  very thin areas; set `multiple` the same as Crop's `output_padding`.
-- The node shows what it received and what it outputs (also in the console).
+<p align="center"><a href="images/Inpaint_Size_from_Mask.png"><img src="images/thumbs/Inpaint_Size_from_Mask.jpg" alt="Inpaint Size from Mask"></a></p>
+
+Gives *Inpaint Crop* Forge's "Only masked" behaviour: a fixed padding in
+pixels around the mask, and a sampling size shaped like the masked area.
+Connect `context_mask` to Crop's `optional_context_mask`, `width` / `height`
+to Crop's `output_target_width` / `output_target_height`, and set Crop's
+`context_from_mask_extend_factor` to 1.0.
+
+- **mask** (input) - usually the canvas node's `mask`.
+- **megapixels** - target sampling size, 1.0 = 1024 x 1024; smaller areas
+  are scaled up to it (that is where the extra detail comes from).
+- **padding** - context around the mask in pixels per side, like Forge's
+  "Only masked padding".
+- **shrink_large** - also scale areas larger than the target down to it.
+  Off: they are sampled at their own size, as in Forge.
+- **max_aspect** - longest side / shortest side at most; thinner areas get
+  extra context on the short side.
+- **multiple** - rounds width / height up to a multiple of this; set it the
+  same as Crop's `output_padding`.
+- **Outputs** - `width`, `height`, `context_mask` (the mask's box plus
+  padding - only its outline counts).
+- **Info box** - after a run: what came in and what goes out, e.g.
+  `In: mask 707x299, +32 px = 771x350` / `Out: 1536x704 (1.03 MP), upscaled`.
+
+Padding compared to Forge / A1111 and the Crop-style alternative:
+[help page](js/docs/XenoForgeInpaintSizeFromMask.md).
 
 ### Inpaint Steps
 
-Gives core KSampler Forge's two img2img
-step modes: by default it runs steps x denoise (Forge's default, e.g. 17 of
-28 steps at denoise 0.6); `exact_steps` on always runs the set steps
-(Forge's "do exactly the number of steps"). Wire its `steps`, `denoise` and
-`seed` outputs into KSampler; the seed has the usual random / fixed control.
-In steps x denoise mode the `denoise` output is slightly adjusted so
-KSampler uses exactly Forge's schedule. The node shows how many steps run.
+<p align="center"><a href="images/Inpaint_Steps.png"><img src="images/thumbs/Inpaint_Steps.jpg" alt="Inpaint Steps"></a></p>
+
+Forge's two img2img step modes and a seed for core *KSampler*. Connect
+`steps`, `denoise` and `seed` to KSampler's inputs of the same name and set
+the values here.
+
+- **steps** - sampling steps (default 30; upper limit: *Max steps* in the
+  settings).
+- **denoise** - denoising strength (default 0.35).
+- **exact_steps** - off: runs steps x denoise, Forge's default (11 of 30
+  steps at 0.35). On: always runs the set steps (Forge's "do exactly the
+  number of steps").
+- **seed** - the number that starts the noise; same seed + same settings =
+  same image.
+- **control after / before generate** - what happens to the seed with each
+  queue: *randomize*, *fixed*, *increment*, *decrement* (ComfyUI standard).
+- **Outputs** - `steps`, `denoise` (slightly adjusted in steps x denoise mode
+  so KSampler uses exactly Forge's schedule), `seed`.
+- **Info box** - after a run: how many steps run, e.g. `Runs 11 of 30 steps`.
 
 ### Inpaint Result
 
-Shows the result with a "Send to Inpaint Canvas" button. Connect `result` (e.g. Inpaint Stitch's output) and,
-optionally, `original` (e.g. the canvas image) for a compare slider: the
-original is shown left of a divider that follows the pointer. Mouse wheel
-zooms at the cursor, right-drag pans, R or double-click fits, F maximizes
-(Esc leaves); the divider keeps working while zoomed. The bottom bar shows
-the result size and has Center / Maximize, as on the canvas; after a run it
-also shows a red "Result not applied yet" until the result is sent back.
-Works in both node renderers. It saves nothing permanently (like Preview
-Image): wire the result into Save Image as well to keep every result.
+<p align="center"><a href="images/Inpaint_Result.png"><img src="images/thumbs/Inpaint_Result.jpg" alt="Inpaint Result"></a></p>
+
+Shows the inpaint result, compares it with the original, and sends it back
+to the canvas for the next pass. It saves nothing permanently (like Preview
+Image) - connect the result to a Save Image node as well to keep every
+result.
+
+- **result** (input) - the result, e.g. Inpaint Stitch's output.
+- **original** (optional input) - the original, e.g. the canvas image; adds
+  the compare view.
+- **Send to Inpaint Canvas** - loads the result into the canvas node. After a
+  run it reads "⚠ Send to Inpaint Canvas" until the result is sent back.
+- **Compare view** - the original left of a divider that follows the
+  pointer, the result right of it; after a new result the divider starts at
+  the left edge. Mouse wheel zooms, right-drag pans, R or double-click fits;
+  the zoom is kept between runs of the same size.
+- **Center / Maximize** - as on the canvas (R, F, Esc).
+- **Bottom bar** - the result size; a red "Result not applied yet" until the
+  result is sent back.
+- **Batch** - arrows at the bottom step through the images; the one shown is
+  sent.
 
 ## Example workflow
 

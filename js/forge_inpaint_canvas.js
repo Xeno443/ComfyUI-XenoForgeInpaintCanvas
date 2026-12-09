@@ -550,10 +550,12 @@ class ImageArea {
         return true;
     }
 
-    setStatus(text, error) {
+    // error = red, busy = yellow (work in progress).
+    setStatus(text, error, busy) {
         this.status.textContent = text || "";
         this.status.title = text || ""; // full text when cut off
         this.status.classList.toggle("fic-error", !!error);
+        this.status.classList.toggle("fic-busy", !error && !!busy);
         if (error) console.error(TAG, text);
     }
 
