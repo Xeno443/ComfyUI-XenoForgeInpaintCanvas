@@ -1,0 +1,23 @@
+"""XenoForge Inpaint Canvas - a Forge-style inpaint canvas inside a ComfyUI node."""
+
+from typing_extensions import override
+
+from comfy_api.latest import ComfyExtension, io
+
+from .canvas_node import XenoForgeInpaintCanvas, XenoForgeInpaintCanvasAutoMask
+from .automask import routes as _automask_routes  # noqa: F401  (registers the server routes)
+
+WEB_DIRECTORY = "./js"
+
+
+class XenoForgeInpaintCanvasExtension(ComfyExtension):
+    @override
+    async def get_node_list(self) -> list[type[io.ComfyNode]]:
+        return [XenoForgeInpaintCanvas, XenoForgeInpaintCanvasAutoMask]
+
+
+async def comfy_entrypoint() -> XenoForgeInpaintCanvasExtension:
+    return XenoForgeInpaintCanvasExtension()
+
+
+__all__ = ["WEB_DIRECTORY", "comfy_entrypoint"]

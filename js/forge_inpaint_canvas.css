@@ -1,0 +1,284 @@
+/* XenoForge Inpaint Canvas - scoped under .fic-root so Comfy's own styles don't leak in. */
+
+/* .fic-root is a manual popover (maximize). These rules undo the browser's
+   popover defaults (display: none, position: fixed, border, padding, ...) so
+   it is a normal element while closed. */
+/* Look: Save 3D's menu bar (frontend Load3DMenuBar.vue, menuBarStyles.ts,
+   ui/slider/Slider.vue) - theme variables, so light and dark themes work. */
+.fic-root {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    box-sizing: border-box;
+    outline: none;
+    background: var(--popover, #202020);
+    color: var(--foreground, #fff);
+    font-size: 0.875rem;
+}
+
+.fic-root:popover-open {
+    position: fixed;
+    inset: 0;
+    border-radius: 0;
+}
+
+.fic-root .fic-stage.fic-panning,
+.fic-root .fic-stage.fic-panning .fic-mask {
+    cursor: grabbing;
+}
+
+.fic-root .fic-stage.fic-fill .fic-mask {
+    cursor: crosshair;
+}
+
+/* Invisible keyboard focus sink (FOCUS_SINK in the JS). */
+.fic-root .fic-keys {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    resize: none;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.fic-root .fic-stage:focus {
+    outline: none;
+}
+
+/* Bars: 40 px, as Save 3D's (h-10 px-2 gap-1). */
+.fic-root .fic-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 40px;
+    flex-shrink: 0;
+    padding: 0 8px;
+    box-sizing: border-box;
+    white-space: nowrap;
+    background: var(--popover, #202020);
+}
+
+.fic-root .fic-bar.fic-bottom {
+    justify-content: space-between;
+}
+
+.fic-root .fic-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.fic-root .fic-sep {
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
+    flex-shrink: 0;
+    background: var(--border, #505051);
+}
+
+.fic-root .fic-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.fic-root .fic-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--muted, #3c3c3c) 60%, transparent);
+}
+
+.fic-root .fic-btn.fic-active,
+.fic-root .fic-btn.fic-active:hover {
+    background: var(--muted, #3c3c3c);
+}
+
+.fic-root .fic-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.fic-root .fic-icon {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+}
+
+/* Narrow node: icons only (Save 3D: compact below 480 px). */
+@container (max-width: 480px) {
+    .fic-root .fic-label {
+        display: none;
+    }
+    .fic-root .fic-btn {
+        padding: 4px 6px;
+    }
+}
+
+.fic-root .fic-size {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 1 160px;
+    min-width: 0;
+    padding: 0 4px;
+}
+
+.fic-root .fic-value {
+    min-width: 2.2em;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+}
+
+/* Slider as the frontend's (2 px track, 14 px round thumb). --pct = filled part. */
+.fic-root .fic-range {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    min-width: 40px;
+    height: 14px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    --pct: 0%;
+}
+
+.fic-root .fic-range::-webkit-slider-runnable-track {
+    height: 2px;
+    border-radius: 1px;
+    background: linear-gradient(to right,
+        var(--muted-foreground, #aaa) var(--pct),
+        color-mix(in srgb, var(--muted-foreground, #aaa) 20%, transparent) var(--pct));
+}
+
+.fic-root .fic-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: var(--muted-foreground, #aaa);
+    cursor: grab;
+}
+
+.fic-root .fic-range:hover::-webkit-slider-thumb {
+    box-shadow: 0 0 0 2px var(--foreground, #fff);
+}
+
+.fic-root .fic-range::-moz-range-track {
+    height: 2px;
+    border-radius: 1px;
+    background: color-mix(in srgb, var(--muted-foreground, #aaa) 20%, transparent);
+}
+
+.fic-root .fic-range::-moz-range-progress {
+    height: 2px;
+    background: var(--muted-foreground, #aaa);
+}
+
+.fic-root .fic-range::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--muted-foreground, #aaa);
+}
+
+/* Bottom bar, left: mask size, then status (cut off; full text as tooltip). */
+.fic-root .fic-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+}
+
+.fic-root .fic-box {
+    flex-shrink: 0;
+    opacity: 0.7;
+    font-variant-numeric: tabular-nums;
+}
+
+.fic-root .fic-status {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.7;
+}
+
+.fic-root .fic-status.fic-error {
+    color: #f66;
+    opacity: 1;
+}
+
+.fic-root .fic-file {
+    display: none;
+}
+
+.fic-root .fic-stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--popover, #202020) 55%, #000);
+}
+
+.fic-root .fic-image,
+.fic-root .fic-mask {
+    position: absolute;
+    user-select: none;
+}
+
+.fic-root .fic-image:not([src]) {
+    display: none;
+}
+
+.fic-root .fic-mask {
+    touch-action: none;
+    cursor: none;
+}
+
+.fic-root .fic-cursor {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: 0;
+    border: 1px solid rgba(0, 0, 0, 0.7);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8);
+    pointer-events: none;
+}
+
+.fic-root .fic-hint {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.6;
+    pointer-events: none;
+}
