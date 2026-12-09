@@ -223,6 +223,15 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* Inpaint Result: "Result not applied yet" (until sent back). */
+.fic-root .fic-pending {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #f66;
+}
+
 .fic-root .fic-status {
     min-width: 0;
     overflow: hidden;

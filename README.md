@@ -32,13 +32,22 @@ Forge's "Only masked" behaviour:
   very thin areas; set `multiple` the same as Crop's `output_padding`.
 - The node shows what it received and what it outputs (also in the console).
 
+**Inpaint Steps** (same category) gives core KSampler Forge's two img2img
+step modes: by default it runs steps x denoise (Forge's default, e.g. 17 of
+28 steps at denoise 0.6); `exact_steps` on always runs the set steps
+(Forge's "do exactly the number of steps"). Wire its `steps`, `denoise` and
+`seed` outputs into KSampler; the seed has the usual random / fixed control.
+In steps x denoise mode the `denoise` output is slightly adjusted so
+KSampler uses exactly Forge's schedule. The node shows how many steps run.
+
 **Inpaint Result** (same category) shows the result with a "Send to Inpaint
 Canvas" button. Connect `result` (e.g. Inpaint Stitch's output) and,
 optionally, `original` (e.g. the canvas image) for a compare slider: the
 original is shown left of a divider that follows the pointer. Mouse wheel
 zooms at the cursor, right-drag pans, R or double-click fits, F maximizes
 (Esc leaves); the divider keeps working while zoomed. The bottom bar shows
-the result size and has Center / Maximize, as on the canvas. Works in both node renderers. It saves nothing permanently (like Preview Image): wire
+the result size and has Center / Maximize, as on the canvas; after a run it
+also shows a red "Result not applied yet" until the result is sent back. Works in both node renderers. It saves nothing permanently (like Preview Image): wire
 the result into Save Image as well to keep every result.
 
 ## Getting an image in
@@ -128,7 +137,12 @@ into ComfyUI's Python (`pip install transparent-background`) and restart.
   color, black / white checkerboard): display only, the mask outputs don't
   change.
 - Undo steps (default 16, max 50).
-- Show the "Send to Inpaint Canvas" button on Preview / Save Image nodes.
+- Show the "Send to Inpaint Canvas" button on Preview / Save Image /
+  Inpaint Result nodes. After a run the button reads "⚠ Send to Inpaint
+  Canvas" until the result is sent back.
+- Abort when the mask is empty (default on): the run stops before it starts
+  if the canvas mask is empty; Inpaint Size from Mask checks it too.
+- Max steps (default 50): upper limit of the steps field on Inpaint Steps.
 - Auto-mask: default model and which models appear in the dropdown.
 
 ## Install

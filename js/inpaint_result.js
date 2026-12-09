@@ -51,6 +51,8 @@ class ResultView extends ImageArea {
         this.counter = el("span", { class: "fic-res-counter" });
         this.nav = el("div", { class: "fic-res-nav" }, [this.prev, this.counter, this.next]);
         this.sizeReadout = el("span", { class: "fic-box", title: "Result size in pixels" });
+        this.pendingNote = el("span", { class: "fic-pending", text: "Result not applied yet", title: "Not sent back to the canvas yet (Send to Inpaint Canvas)" });
+        this.setPending(false);
         // tabindex + data-capture-wheel: Nodes 2.0 forwards wheel events to the
         // workflow area unless the focused element is inside such an element
         // (useCanvasInteractions.ts) - same opt-out as the canvas.
@@ -58,7 +60,7 @@ class ResultView extends ImageArea {
             this.imgResult, this.imgCompare, this.divider, this.labelCompare, this.labelResult, this.empty, this.nav,
         ]);
         this.focusEl = this.stage;
-        const bottomBar = this.buildBottomBar([this.sizeReadout]);
+        const bottomBar = this.buildBottomBar([this.sizeReadout, this.pendingNote]);
         this.root = this.buildRoot([this.stage, bottomBar]);
         this.bars = [bottomBar];
 
@@ -130,12 +132,21 @@ class ResultView extends ImageArea {
         this.imgCompare.style.clipPath = `inset(0 ${cut}px 0 0)`;
     }
 
+    // Red note next to the size while the result is not sent back (set with
+    // the send button's ⚠ label, see setSendPending in forge_inpaint_canvas.js).
+    setPending(pending) {
+        this.pendingNote.style.display = pending ? "" : "none";
+    }
+
     // ----- outputs -----
 
     setOutputs(output) {
         this.results = output?.result_images ?? [];
         this.compares = output?.compare_images ?? [];
         if (this.index >= this.results.length) this.index = 0;
+        // New result: divider to the left edge, the result fully visible
+        // (the divider follows the pointer again on the next move).
+        this.split = 0;
         this.render();
     }
 
@@ -180,6 +191,7 @@ app.registerExtension({
             const view = new ResultView();
             views.set(this, view);
             this.ficImageRef = () => view.currentRef();
+            this.ficOnSendPending = (pending) => view.setPending(pending);
             addSendButton(this); // above the image, as on Preview Image
             const widget = this.addDOMWidget("result_view", WIDGET_TYPE, view.root, {
                 serialize: false,

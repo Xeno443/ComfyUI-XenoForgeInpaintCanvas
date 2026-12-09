@@ -19,6 +19,8 @@ import torch
 
 from comfy_api.latest import io, ui
 
+from .canvas_node import EMPTY_MASK_ERROR
+
 MEGAPIXEL = 1024 * 1024  # 1.0 = 1024 x 1024, as Comfy's ImageScaleToTotalPixels
 MAX_SIZE = 16384  # nodes.MAX_RESOLUTION
 MIN_SIZE = 64  # Inpaint Crop's minimum target size
@@ -115,6 +117,9 @@ class XenoForgeInpaintSizeFromMask(io.ComfyNode):
                     "multiple", default=32, min=8, max=128, step=8,
                     tooltip="Round width / height up to a multiple of this. Set the same as Inpaint Crop's output_padding",
                 ),
+                # Hidden; the frontend sends the "Abort on empty mask" setting
+                # here (fallback for masks that don't come from the canvas).
+                io.Boolean.Input("require_mask", default=True, socketless=True, extra_dict={"hidden": True}),
             ],
             outputs=[
                 io.Int.Output("width", display_name="width"),
@@ -124,9 +129,11 @@ class XenoForgeInpaintSizeFromMask(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, mask, megapixels, padding, shrink_large, max_aspect, multiple) -> io.NodeOutput:
+    def execute(cls, mask, megapixels, padding, shrink_large, max_aspect, multiple, require_mask=True) -> io.NodeOutput:
+        if require_mask and _bbox(mask) is None:
+            raise ValueError(f"Inpaint Size from Mask: {EMPTY_MASK_ERROR}")
         width, height, context, lines = inpaint_size(mask, megapixels, padding, shrink_large, max_aspect, multiple)
         info = "\n".join(lines)
         logging.info("[Inpaint Size from Mask] %s", " | ".join(lines))
-        # Shown in the node by js/inpaint_size.js (onExecuted).
+        # Shown in the node by js/info_text.js (onExecuted).
         return io.NodeOutput(width, height, context, ui=ui.PreviewText(info))

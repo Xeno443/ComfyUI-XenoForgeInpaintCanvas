@@ -52,6 +52,8 @@ def _schema(node_id, display_name, description):
             io.String.Input("image", default="", socketless=True, extra_dict={"hidden": True}),
             # The canvas widget itself; its value is the mask file.
             io.String.Input("mask", default="", socketless=True, extra_dict={"widgetType": WIDGET_TYPE}),
+            # Hidden; the frontend sends the "Abort on empty mask" setting here.
+            io.Boolean.Input("require_mask", default=True, socketless=True, extra_dict={"hidden": True}),
         ],
         outputs=[
             io.Image.Output("image", display_name="image"),
@@ -61,12 +63,30 @@ def _schema(node_id, display_name, description):
     )
 
 
-def _validate(display_name, image):
+EMPTY_MASK_ERROR = (
+    "the mask is empty - paint a mask, or turn off "
+    "'Abort when the mask is empty' in Settings > XenoForge Inpaint Canvas"
+)
+
+
+def mask_file_empty(mask):
+    """True if the mask file is missing or has no pixel >= BINARY_THRESHOLD
+    (the `mask` output would be all zeros)."""
+    path = _path(mask)
+    if not path or not os.path.isfile(path):
+        return True
+    m = node_helpers.pillow(Image.open, path).convert("RGBA").getchannel("A")
+    return m.point(lambda a: 255 if a >= BINARY_THRESHOLD * 255 else 0).getbbox() is None
+
+
+def _validate(display_name, image, mask, require_mask):
     path = _path(image)
     if path is None:
         return f"{display_name}: no image - load one into the canvas"
     if not os.path.isfile(path):
         return f"{display_name}: image file not found: {image}"
+    if require_mask and mask_file_empty(mask):
+        return f"{display_name}: {EMPTY_MASK_ERROR}"
     return True
 
 
@@ -100,15 +120,15 @@ class XenoForgeInpaintCanvas(io.ComfyNode):
         return _schema("XenoForgeInpaintCanvas", cls.DISPLAY_NAME, "Paint an inpaint mask on an image right in the node.")
 
     @classmethod
-    def validate_inputs(cls, image, mask):
-        return _validate(cls.DISPLAY_NAME, image)
+    def validate_inputs(cls, image, mask, require_mask=True):
+        return _validate(cls.DISPLAY_NAME, image, mask, require_mask)
 
     @classmethod
-    def fingerprint_inputs(cls, image, mask):
+    def fingerprint_inputs(cls, image, mask, require_mask=True):
         return _fingerprint(image, mask)
 
     @classmethod
-    def execute(cls, image, mask) -> io.NodeOutput:
+    def execute(cls, image, mask, require_mask=True) -> io.NodeOutput:
         return _execute(image, mask)
 
 
@@ -127,13 +147,13 @@ class XenoForgeInpaintCanvasAutoMask(io.ComfyNode):
         )
 
     @classmethod
-    def validate_inputs(cls, image, mask):
-        return _validate(cls.DISPLAY_NAME, image)
+    def validate_inputs(cls, image, mask, require_mask=True):
+        return _validate(cls.DISPLAY_NAME, image, mask, require_mask)
 
     @classmethod
-    def fingerprint_inputs(cls, image, mask):
+    def fingerprint_inputs(cls, image, mask, require_mask=True):
         return _fingerprint(image, mask)
 
     @classmethod
-    def execute(cls, image, mask) -> io.NodeOutput:
+    def execute(cls, image, mask, require_mask=True) -> io.NodeOutput:
         return _execute(image, mask)

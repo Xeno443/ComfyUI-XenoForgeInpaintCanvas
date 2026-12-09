@@ -40,7 +40,10 @@ const SETTING_OPACITY = "XenoForgeInpaintCanvas.MaskOpacity";
 const SETTING_STYLE = "XenoForgeInpaintCanvas.MaskStyle";
 const SETTING_UNDO = "XenoForgeInpaintCanvas.UndoSteps";
 const SETTING_SEND_BUTTON = "XenoForgeInpaintCanvas.SendButton";
+const SETTING_REQUIRE_MASK = "XenoForgeInpaintCanvas.RequireMask";
 const SEND_LABEL = "Send to Inpaint Canvas";
+// After a run, until the result is sent back (button or node menu).
+const SEND_PENDING_LABEL = `⚠ ${SEND_LABEL}`;
 // Core nodes that get the send button.
 const SEND_BUTTON_NODES = new Set(["PreviewImage", "SaveImage"]);
 const CHECKER_SIZE = 10; // image px per square (as Forge Neo)
@@ -306,21 +309,40 @@ function onSendButton(node, event) {
     if (!ref) return toast("warn", "This node shows no image yet - run the workflow first.");
     const { direct, ordered } = resolveTargets(node);
     if (!ordered.length) return toast("warn", "No XenoForge Inpaint Canvas node in this workflow.");
-    if (direct) return direct.loadFromRef(ref);
+    if (direct) return sendTo(direct, ref, node);
     const Menu = globalThis.LiteGraph?.ContextMenu;
     if (Menu && event) {
         const labels = editorLabels(ordered);
         new Menu(
-            ordered.map((ed, i) => ({ content: labels[i], callback: () => ed.loadFromRef(ref) })),
+            ordered.map((ed, i) => ({ content: labels[i], callback: () => sendTo(ed, ref, node) })),
             { event, title: SEND_LABEL },
         );
         return;
     }
-    (ordered.includes(lastUsedEditor) ? lastUsedEditor : ordered[0]).loadFromRef(ref);
+    sendTo(ordered.includes(lastUsedEditor) ? lastUsedEditor : ordered[0], ref, node);
+}
+
+function sendTo(editor, ref, sourceNode) {
+    setSendPending(sourceNode, false);
+    return editor.loadFromRef(ref);
+}
+
+// Send button label: "⚠ Send to Inpaint Canvas" while the node shows a result
+// that was not sent back yet. (The button widget has no colour option; its
+// label works in both renderers.)
+function setSendPending(node, pending) {
+    node?.ficOnSendPending?.(pending); // own nodes can show more (Inpaint Result)
+    const w = node?.widgets?.find((x) => x.ficSendButton);
+    if (!w) return;
+    const label = pending ? SEND_PENDING_LABEL : SEND_LABEL;
+    if (w.label === label) return;
+    w.label = label;
+    node.setDirtyCanvas?.(true, true);
 }
 
 function addSendButton(node) {
     const w = node.addWidget("button", SEND_LABEL, null, (_v, _canvas, _node, _pos, event) => onSendButton(node, event ?? globalThis.event), { serialize: false });
+    w.label = SEND_LABEL;
     w.serialize = false; // not part of the workflow: loads cleanly without this pack
     w.hidden = true; // shown by updateSendButtons if the workflow has a canvas node
     w.ficSendButton = true;
@@ -1150,6 +1172,16 @@ class CanvasEditor extends ImageArea {
         this.saveSession(); // runs after every history change
     }
 
+    // Same rule as the Python check (canvas_node.mask_file_empty): no pixel
+    // with alpha >= 128, i.e. the binary mask output would be empty. Unknown
+    // (no image / no history yet) counts as not empty: Python decides.
+    maskEmpty() {
+        const alpha = this.history?.[this.historyIndex];
+        if (!alpha || !this.hasImage()) return false;
+        for (let i = 0; i < alpha.length; i++) if (alpha[i] >= 128) return false;
+        return true;
+    }
+
     // Toolbar readout: size of the box around all masked pixels, in image
     // pixels. Computed from the current undo snapshot (cached per snapshot).
     updateBoxReadout() {
@@ -1391,9 +1423,23 @@ app.registerExtension({
             defaultValue: true,
             onChange: () => scheduleSendButtonUpdate(),
         },
+        {
+            id: SETTING_REQUIRE_MASK,
+            category: ["XenoForge Inpaint Canvas", "Generation", "Require mask"],
+            name: "Abort when the mask is empty",
+            tooltip: "The run stops before it starts if the canvas mask is empty (also checked by Inpaint Size from Mask). Off = an empty mask is passed on.",
+            type: "boolean",
+            defaultValue: true,
+        },
     ],
 
     setup() {
+        // A node shows a new result: its send button gets the "not sent" label.
+        api.addEventListener("executed", ({ detail }) => {
+            const id = String(detail?.node ?? "");
+            if (!id || id.includes(":")) return; // subgraph nodes: not supported yet
+            setSendPending(app.graph?.getNodeById?.(Number(id)), true);
+        });
         const s = app.extensionManager?.setting;
         if (!s) return;
         setOverlayColor(s.get(SETTING_COLOR));
@@ -1409,12 +1455,12 @@ app.registerExtension({
         if (!ref) return [];
         const { direct, ordered } = resolveTargets(node);
         if (!ordered.length) return [];
-        if (direct) return [{ content: SEND_LABEL, callback: () => direct.loadFromRef(ref) }];
+        if (direct) return [{ content: SEND_LABEL, callback: () => sendTo(direct, ref, node) }];
         const labels = editorLabels(ordered);
         return [{
             content: SEND_LABEL,
             has_submenu: true,
-            submenu: { options: ordered.map((ed, i) => ({ content: labels[i], callback: () => ed.loadFromRef(ref) })) },
+            submenu: { options: ordered.map((ed, i) => ({ content: labels[i], callback: () => sendTo(ed, ref, node) })) },
         }];
     },
 
@@ -1463,6 +1509,7 @@ app.registerExtension({
             imageWidget.hidden = true;
             editor.imageWidget = imageWidget;
         }
+        bindRequireMaskWidget(node);
         const onConfigure = node.onConfigure;
         node.onConfigure = function (...args) {
             const r = onConfigure?.apply(this, args);
@@ -1474,6 +1521,28 @@ app.registerExtension({
     },
 });
 
+// Hidden "require_mask" input (canvas nodes, Inpaint Size from Mask): its
+// prompt value is the "Abort when the mask is empty" setting at queue time,
+// so the Python check follows the setting. The workflow keeps the default.
+// Canvas nodes also show a toast right away when the mask is empty: Comfy
+// lists the failed check only as "Invalid input" per input, with our text
+// hidden in the details.
+let lastEmptyMaskToast = 0;
+function bindRequireMaskWidget(node) {
+    const w = node.widgets?.find((x) => x.name === "require_mask");
+    if (!w) return;
+    w.hidden = true;
+    w.serializeValue = () => {
+        const required = getSetting(SETTING_REQUIRE_MASK, true) !== false;
+        // once per queue click (batch count > 1 serializes several times)
+        if (required && editors.get(node)?.maskEmpty() && Date.now() - lastEmptyMaskToast > 1500) {
+            lastEmptyMaskToast = Date.now();
+            toast("error", "The mask is empty - paint a mask, or turn off \"Abort when the mask is empty\" in Settings > XenoForge Inpaint Canvas.");
+        }
+        return required;
+    };
+}
+
 // ---------- for variants (automask.js) ----------
 
 editorClasses.set(NODE_CLASS, CanvasEditor);
@@ -1482,4 +1551,4 @@ export function registerEditorClass(nodeClass, EditorClass) {
     editorClasses.set(nodeClass, EditorClass);
 }
 
-export { CanvasEditor, ImageArea, el, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton };
+export { CanvasEditor, ImageArea, el, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton, bindRequireMaskWidget };
