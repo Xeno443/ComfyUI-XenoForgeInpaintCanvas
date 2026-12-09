@@ -65,14 +65,29 @@ app.registerExtension({
                 w.inputEl.placeholder = "Details appear here after a run";
             }
             w.value = "";
+            // Outputs already known (tab switch): after configure has set the id.
+            setTimeout(() => showInfo(this, app.nodeOutputs?.[String(this.id)]), 0);
             return r;
         };
 
         const onExecuted = nodeType.prototype.onExecuted;
         nodeType.prototype.onExecuted = function (message) {
             onExecuted?.apply(this, arguments);
-            const w = this.widgets?.find((x) => x.name === INFO);
-            if (w) w.value = (message?.text ?? []).join("\n");
+            showInfo(this, message);
         };
     },
+
+    // Outputs restored without a run (tab switch). Not after a browser
+    // reload: Comfy keeps outputs only in the open page (as Preview Image).
+    onNodeOutputsUpdated(outputs) {
+        for (const [id, output] of Object.entries(outputs || {})) {
+            const node = app.graph?.getNodeById?.(Number(id)) ?? app.graph?.getNodeById?.(id);
+            if (NODE_CLASSES.has(node?.comfyClass ?? node?.constructor?.comfyClass)) showInfo(node, output);
+        }
+    },
 });
+
+function showInfo(node, output) {
+    const w = node.widgets?.find((x) => x.name === INFO);
+    if (w && output?.text) w.value = output.text.join("\n");
+}
