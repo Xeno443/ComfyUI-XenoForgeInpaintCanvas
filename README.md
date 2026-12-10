@@ -177,6 +177,14 @@ result.
   result is sent back.
 - **Batch** - arrows at the bottom step through the images; the one shown is
   sent.
+- **Live preview** - while sampling, the image area shows ComfyUI's live
+  preview large, with the step in the bottom bar. With Inpaint Prepare in
+  the workflow, the preview is blended into the original through the soft
+  mask, so only the masked part changes (setting: area / full image / off).
+  Quality and size follow ComfyUI's own preview settings (*Live preview
+  method*, launch option `--preview-size`). VideoHelperSuite's *Display
+  animated previews when sampling* replaces ComfyUI's previews - turn it
+  off for this.
 
 ## Example workflow
 
@@ -290,6 +298,7 @@ into ComfyUI's Python (`pip install transparent-background`) and restart.
 - Abort when the mask is empty (default on): the run stops before it starts
   if the canvas mask is empty; Inpaint Size from Mask checks it too.
 - Max steps (default 50): upper limit of the steps field on Inpaint Steps.
+- Live preview in Inpaint Result: area (default) / full image / off.
 - Auto-mask: default model and which models appear in the dropdown.
 
 ## Install

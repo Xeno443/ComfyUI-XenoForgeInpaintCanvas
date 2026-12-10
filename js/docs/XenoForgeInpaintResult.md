@@ -27,6 +27,33 @@ Zoom and pan are kept between runs while the image size stays the same, so
 loop after loop can be compared at the same spot. The divider keeps working
 while zoomed.
 
+## Live preview
+
+While the sampler runs, the image area shows ComfyUI's live preview large,
+with the current step in the bottom bar. When the result arrives, the node
+switches to it (zoom as before); a cancelled run goes back to the last
+result.
+
+With **Inpaint Prepare** in the workflow, the preview is blended into the
+canvas image through Prepare's soft mask - only the masked part changes, the
+rest is the real original:
+
+- **area** (default) - the inpaint area, like Forge's live preview.
+- **full image** - the same in the whole image.
+- **off** - no preview.
+
+Set in *Settings > XenoForge Inpaint Canvas > Live preview*. Without
+Prepare, the plain preview image is shown.
+
+Quality and size come from ComfyUI's own preview settings: *Settings >
+Live preview method* (must not be "none"; TAESD needs its small decoder in
+`models/vae_approx`) and the launch option `--preview-size` (default 512 px).
+With a batch, ComfyUI previews only the first image.
+
+**No preview at all?** ComfyUI-VideoHelperSuite's setting *Display animated
+previews when sampling* (Settings > VHS > Sampling) replaces ComfyUI's
+previews with its own format - turn it off.
+
 ## Send back
 
 **Send to Inpaint Canvas** loads the result into the canvas node for the next

@@ -27,11 +27,15 @@ the original with the soft mask; pixels outside the area stay untouched.
 """
 
 import math
+import os
+import uuid
 
 import torch
 import torch.nn.functional as F
+from PIL import Image
 
 import comfy.utils
+import folder_paths
 from comfy_api.latest import io
 
 from .inpaint_size import _bbox
@@ -163,6 +167,22 @@ def prepare(image, mask, context_mask, width, height, upscale_method, blend_mode
     return data, out_image, out_mask
 
 
+def area_preview_info(data):
+    """For Inpaint Result's live preview (js/inpaint_result.js): the area's
+    position, the image size and the soft mask as a temp PNG (like Preview
+    Image's files: in ComfyUI's temp folder, cleared at startup)."""
+    x, y, w, h = data["box"]
+    img_h, img_w = data["image"].shape[1:3]
+    mask = (data["blend"][0].clamp(0.0, 1.0) * 255).round().to(torch.uint8).numpy()
+    filename = f"xenoforge.areamask_{uuid.uuid4().hex[:12]}.png"
+    Image.fromarray(mask, mode="L").save(os.path.join(folder_paths.get_temp_directory(), filename), compress_level=1)
+    return {
+        "x": int(x), "y": int(y), "w": int(w), "h": int(h),
+        "img_w": int(img_w), "img_h": int(img_h),
+        "mask": {"filename": filename, "subfolder": "", "type": "temp"},
+    }
+
+
 def merge(data, inpainted):
     """Scale inpainted back to the area and blend it into the original."""
     original = data["image"]
@@ -233,7 +253,8 @@ class XenoForgeInpaintPrepare(io.ComfyNode):
     @classmethod
     def execute(cls, image, mask, width, height, upscale_method, blend_mode, blend_pixels, context_mask=None) -> io.NodeOutput:
         data, out_image, out_mask = prepare(image, mask, context_mask, width, height, upscale_method, blend_mode, blend_pixels)
-        return io.NodeOutput(data, out_image, out_mask)
+        # Own ui key: the frontend ignores it; Inpaint Result reads it.
+        return io.NodeOutput(data, out_image, out_mask, ui={"xf_area": [area_preview_info(data)]})
 
 
 class XenoForgeInpaintMerge(io.ComfyNode):

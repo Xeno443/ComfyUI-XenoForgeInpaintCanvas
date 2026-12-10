@@ -9,14 +9,76 @@
 //
 // The Python node returns { result_images, compare_images } (own keys, so the
 // frontend doesn't draw them itself). Batch > 1: arrows step through them.
+//
+// Live preview (setting): while a run samples, the image area shows ComfyUI's
+// preview images (whatever method / size ComfyUI is set to). With the area
+// info from Inpaint Prepare (ui key xf_area: box, image size, soft mask) the
+// preview is blended into the canvas image through the soft mask like Merge
+// does, so only the masked part changes: "area" = the box, "full image" =
+// the whole image. Without it: the plain preview image.
 
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
-import { el, addSendButton, ImageArea } from "./forge_inpaint_canvas.js";
+import { el, addSendButton, ImageArea, upstreamCanvasImage } from "./forge_inpaint_canvas.js";
 
 const NODE_CLASS = "XenoForgeInpaintResult";
 const WIDGET_TYPE = "XENOFORGE_INPAINT_RESULT";
+const SETTING_LIVE_PREVIEW = "XenoForgeInpaintCanvas.LivePreview";
+const PREVIEW_MODES = ["off", "area", "full image"];
 const views = new WeakMap(); // node -> ResultView
+const liveViews = new Set(); // { node, view } of created Result nodes
+
+function livePreviewMode() {
+    const v = app.extensionManager?.setting?.get(SETTING_LIVE_PREVIEW);
+    return PREVIEW_MODES.includes(v) ? v : "area";
+}
+
+// Area info of the last Inpaint Prepare run: { x, y, w, h, img_w, img_h,
+// maskAlpha (canvas, w x h, soft mask as alpha), nodeId (execution id, e.g.
+// "20:6" inside a subgraph) }. A cached Prepare doesn't run again - its area
+// is then still the last one.
+let lastArea = null;
+
+const PREPARE_CLASS = "XenoForgeInpaintPrepare";
+
+// Node for an execution id ("20:6" = node 6 in the subgraph of node 20).
+function nodeByExecutionId(id) {
+    let graph = app.graph;
+    let node = null;
+    for (const part of String(id).split(":")) {
+        node = graph?.getNodeById?.(Number(part)) ?? graph?.getNodeById?.(part);
+        if (!node) return null;
+        graph = node.subgraph;
+    }
+    return node;
+}
+
+// lastArea only if the Prepare node that sent it is in the open workflow and
+// active - otherwise (other crop nodes, another workflow) the plain preview.
+function currentArea() {
+    if (!lastArea) return null;
+    const node = nodeByExecutionId(lastArea.nodeId);
+    const cls = node?.comfyClass ?? node?.constructor?.comfyClass ?? node?.type;
+    return cls === PREPARE_CLASS && node.mode === 0 ? lastArea : null;
+}
+
+async function loadAreaInfo(info, nodeId) {
+    const img = new Image();
+    img.src = viewUrl(info.mask);
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height);
+    for (let i = 0; i < d.data.length; i += 4) {
+        d.data[i + 3] = d.data[i]; // grey -> alpha
+        d.data[i] = d.data[i + 1] = d.data[i + 2] = 255;
+    }
+    ctx.putImageData(d, 0, 0);
+    lastArea = { ...info, maskAlpha: c, nodeId };
+}
 
 function viewUrl(img) {
     const params = new URLSearchParams({
@@ -36,12 +98,16 @@ class ResultView extends ImageArea {
         this.index = 0;
         this.split = 0.5; // divider position, fraction of the width
         this.natural = null; // { w, h } of the result image
+        this.previewing = null; // { w, h } of the live preview while shown
         this.buildDom();
     }
 
     buildDom() {
         this.imgResult = el("img", { class: "fic-image fic-res-img", alt: "", draggable: "false" });
         this.imgCompare = el("img", { class: "fic-image fic-res-img", alt: "", draggable: "false" });
+        // Not .fic-image: that hides elements without a src (empty <img>).
+        this.previewCanvas = el("canvas", { class: "fic-res-preview fic-res-img" });
+        this.previewCanvas.hidden = true;
         this.divider = el("div", { class: "fic-res-divider" });
         this.labelCompare = el("span", { class: "fic-res-label fic-res-label-left", text: "Original" });
         this.labelResult = el("span", { class: "fic-res-label fic-res-label-right", text: "Result" });
@@ -57,7 +123,7 @@ class ResultView extends ImageArea {
         // workflow area unless the focused element is inside such an element
         // (useCanvasInteractions.ts) - same opt-out as the canvas.
         this.stage = el("div", { class: "fic-stage fic-res-stage", tabindex: "-1", "data-capture-wheel": "true" }, [
-            this.imgResult, this.imgCompare, this.divider, this.labelCompare, this.labelResult, this.empty, this.nav,
+            this.imgResult, this.imgCompare, this.previewCanvas, this.divider, this.labelCompare, this.labelResult, this.empty, this.nav,
         ]);
         this.focusEl = this.stage;
         const bottomBar = this.buildBottomBar([this.sizeReadout, this.pendingNote]);
@@ -107,10 +173,12 @@ class ResultView extends ImageArea {
     // ----- ImageArea hooks -----
 
     contentSize() {
+        if (this.previewing) return this.previewing;
         return this.natural && this.results[this.index] ? this.natural : null;
     }
 
     layers() {
+        if (this.previewing) return [this.previewCanvas];
         // The original is stretched to the result's box if its size differs.
         return [this.imgResult, this.imgCompare];
     }
@@ -119,9 +187,78 @@ class ResultView extends ImageArea {
         const x = Math.round(this.stage.clientWidth * this.split);
         this.divider.style.left = `${x}px`;
         // Until the result has loaded its size is unknown: hide, don't flash.
-        const shown = !!this.contentSize();
+        const shown = !!this.contentSize() && !this.previewing;
         for (const img of [this.imgResult, this.imgCompare]) img.style.visibility = shown ? "" : "hidden";
         super.layout();
+    }
+
+    // ----- live preview -----
+
+    // One preview frame (ImageBitmap). area = lastArea or null; orig = the
+    // canvas image (must be the size Prepare saw).
+    showPreview(frame, mode, area, orig) {
+        const c = this.previewCanvas;
+        const ctx = c.getContext("2d");
+        const blend = area && orig && orig.naturalWidth === area.img_w && orig.naturalHeight === area.img_h;
+        let w, h;
+        if (!blend) {
+            [w, h] = [frame.width, frame.height];
+        } else if (mode === "full image") {
+            [w, h] = [area.img_w, area.img_h];
+        } else {
+            [w, h] = [area.w, area.h];
+        }
+        if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h];
+        ctx.clearRect(0, 0, w, h);
+        if (!blend) {
+            ctx.drawImage(frame, 0, 0);
+        } else {
+            // Original, then the preview through the soft mask (as Merge).
+            const ox = mode === "full image" ? area.x : 0;
+            const oy = mode === "full image" ? area.y : 0;
+            ctx.drawImage(orig, ox - area.x, oy - area.y);
+            const t = this.tmpCanvas ??= document.createElement("canvas");
+            [t.width, t.height] = [area.w, area.h];
+            const tctx = t.getContext("2d");
+            tctx.drawImage(frame, 0, 0, area.w, area.h);
+            tctx.globalCompositeOperation = "destination-in";
+            tctx.drawImage(area.maskAlpha, 0, 0, area.w, area.h);
+            tctx.globalCompositeOperation = "source-over";
+            ctx.drawImage(t, ox, oy);
+        }
+        const first = !this.previewing;
+        const sizeChanged = !first && (this.previewing.w !== w || this.previewing.h !== h);
+        this.previewing = { w, h };
+        if (first) {
+            this.savedView = { zoom: this.zoom, panX: this.panX, panY: this.panY };
+            c.hidden = false;
+            for (const e of [this.imgResult, this.imgCompare, this.divider, this.labelCompare, this.labelResult, this.empty, this.nav]) e.hidden = true;
+            this.sizeReadout.textContent = `${w}×${h}`;
+        }
+        if (first || sizeChanged) this.resetView();
+        else this.layout();
+    }
+
+    setPreviewStep(value, max) {
+        if (this.previewing) this.setStatus(`Live preview · step ${value} / ${max}`, false, true);
+    }
+
+    // Leave preview mode: zoom / pan as before the preview.
+    leavePreview(note) {
+        if (!this.previewing) return false;
+        this.previewing = null;
+        this.previewCanvas.hidden = true;
+        Object.assign(this, this.savedView || { zoom: 1, panX: 0, panY: 0 });
+        this.setStatus(note || "");
+        if (note) setTimeout(() => { if (!this.previewing && this.status.textContent === note) this.setStatus(""); }, 3000);
+        if (this.natural) this.sizeReadout.textContent = `${this.natural.w}×${this.natural.h}`;
+        return true;
+    }
+
+    // Run ended without a new result (cancelled, failed, or Result cached):
+    // back to the last result.
+    endPreview(note) {
+        if (this.leavePreview(note)) this.render();
     }
 
     // Clip the original at the divider.
@@ -141,6 +278,7 @@ class ResultView extends ImageArea {
     // ----- outputs -----
 
     setOutputs(output) {
+        this.leavePreview();
         this.results = output?.result_images ?? [];
         this.compares = output?.compare_images ?? [];
         if (this.index >= this.results.length) this.index = 0;
@@ -179,8 +317,78 @@ class ResultView extends ImageArea {
     }
 }
 
+// Result nodes of the open workflow whose result input is connected.
+function previewTargets() {
+    return [...liveViews].filter(({ node }) =>
+        app.graph?.getNodeById?.(node.id) === node && node.inputs?.find((i) => i.name === "result")?.link != null);
+}
+
+// Preview frames arrive faster than they may decode: keep only the newest.
+let pendingBlob = null;
+let decoding = false;
+let areaReady = Promise.resolve();
+
+async function onPreviewBlob(blob) {
+    const mode = livePreviewMode();
+    if (mode === "off" || !(blob instanceof Blob)) return;
+    pendingBlob = blob;
+    if (decoding) return;
+    decoding = true;
+    try {
+        while (pendingBlob) {
+            const b = pendingBlob;
+            pendingBlob = null;
+            await areaReady;
+            const frame = await createImageBitmap(b);
+            const area = currentArea();
+            for (const { node, view } of previewTargets()) view.showPreview(frame, mode, area, upstreamCanvasImage(node));
+            frame.close();
+        }
+    } catch (err) {
+        console.warn("[XenoForge Inpaint Canvas] live preview:", err);
+    } finally {
+        decoding = false;
+    }
+}
+
+function endPreviews(note) {
+    pendingBlob = null;
+    for (const { view } of liveViews) view.endPreview(note);
+}
+
 app.registerExtension({
     name: "XenoForgeInpaintCanvas.InpaintResult",
+
+    settings: [
+        {
+            id: SETTING_LIVE_PREVIEW,
+            category: ["XenoForge Inpaint Canvas", "Live preview", "Mode"],
+            name: "Live preview in Inpaint Result",
+            tooltip: "While sampling, Inpaint Result shows ComfyUI's live preview large. area = the inpaint area (only the masked part changes), "
+                + "full image = the same in the whole image (both need Inpaint Prepare), off = no preview. "
+                + "Quality and size follow ComfyUI's own preview settings (Live preview method must not be 'none').",
+            type: "combo",
+            options: PREVIEW_MODES,
+            defaultValue: "area",
+        },
+    ],
+
+    setup() {
+        // Inpaint Prepare's area info (ui key xf_area) - before sampling starts.
+        api.addEventListener("executed", ({ detail }) => {
+            const info = detail?.output?.xf_area?.[0];
+            if (info) areaReady = loadAreaInfo(info, detail.node).catch((err) => {
+                lastArea = null;
+                console.warn("[XenoForge Inpaint Canvas] live preview area:", err);
+            });
+        });
+        api.addEventListener("b_preview_with_metadata", ({ detail }) => onPreviewBlob(detail?.blob));
+        api.addEventListener("progress", ({ detail }) => {
+            for (const { view } of liveViews) view.setPreviewStep(detail?.value, detail?.max);
+        });
+        api.addEventListener("execution_error", () => endPreviews("Preview stopped"));
+        api.addEventListener("execution_interrupted", () => endPreviews("Preview stopped"));
+        api.addEventListener("execution_success", () => endPreviews());    },
 
     beforeRegisterNodeDef(nodeType, nodeData) {
         if (nodeData.name !== NODE_CLASS) return;
@@ -190,6 +398,13 @@ app.registerExtension({
             const r = onNodeCreated?.apply(this, arguments);
             const view = new ResultView();
             views.set(this, view);
+            const entry = { node: this, view };
+            liveViews.add(entry);
+            const onRemoved = this.onRemoved;
+            this.onRemoved = function () {
+                liveViews.delete(entry);
+                return onRemoved?.apply(this, arguments);
+            };
             this.ficImageRef = () => view.currentRef();
             this.ficOnSendPending = (pending) => view.setPending(pending);
             addSendButton(this); // above the image, as on Preview Image

@@ -315,6 +315,12 @@
     cursor: grabbing;
 }
 
+/* Live preview layer (a canvas, so not .fic-image). */
+.fic-root .fic-res-preview {
+    position: absolute;
+    user-select: none;
+}
+
 /* Box set by ImageArea.layout (zoom / pan). */
 .fic-root .fic-res-img {
     max-width: none;

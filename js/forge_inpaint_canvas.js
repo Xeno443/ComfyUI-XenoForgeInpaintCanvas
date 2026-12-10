@@ -285,6 +285,16 @@ function upstreamEditors(node, targets) {
     return found;
 }
 
+// The image of the canvas that feeds `node` (or the only canvas), as a loaded
+// <img>, or null. Used by Inpaint Result's live preview.
+function upstreamCanvasImage(node) {
+    const targets = canvasTargets(node);
+    const upstream = upstreamEditors(node, targets);
+    const ed = upstream[0] ?? (targets.length === 1 ? targets[0] : null);
+    const img = ed?.image;
+    return img?.complete && img.naturalWidth ? img : null;
+}
+
 // Where an image from `node` goes: `direct` = the single upstream canvas (send
 // without asking), else `ordered` = all canvases, upstream ones first.
 function resolveTargets(node) {
@@ -1564,4 +1574,4 @@ export function registerEditorClass(nodeClass, EditorClass) {
     editorClasses.set(nodeClass, EditorClass);
 }
 
-export { CanvasEditor, ImageArea, el, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton, bindRequireMaskWidget };
+export { CanvasEditor, ImageArea, el, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton, bindRequireMaskWidget, upstreamCanvasImage };
