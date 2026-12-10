@@ -50,9 +50,8 @@ Live preview method* (must not be "none"; TAESD needs its small decoder in
 `models/vae_approx`) and the launch option `--preview-size` (default 512 px).
 With a batch, ComfyUI previews only the first image.
 
-**No preview at all?** ComfyUI-VideoHelperSuite's setting *Display animated
-previews when sampling* (Settings > VHS > Sampling) replaces ComfyUI's
-previews with its own format - turn it off.
+With ComfyUI-VideoHelperSuite's *Display animated previews when sampling*
+on, its previews are shown instead (VHS limits them to 512 px).
 
 ## Send back
 

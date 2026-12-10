@@ -24,6 +24,9 @@ import { el, addSendButton, ImageArea, upstreamCanvasImage } from "./forge_inpai
 const NODE_CLASS = "XenoForgeInpaintResult";
 const WIDGET_TYPE = "XENOFORGE_INPAINT_RESULT";
 const SETTING_LIVE_PREVIEW = "XenoForgeInpaintCanvas.LivePreview";
+const SETTING_PREVIEW_SOURCE = "XenoForgeInpaintCanvas.LivePreviewSource"; // read-only info
+const SOURCE_NATIVE = "ComfyUI native";
+const SOURCE_VHS = "VHS intercept";
 const PREVIEW_MODES = ["off", "area", "full image"];
 const views = new WeakMap(); // node -> ResultView
 const liveViews = new Set(); // { node, view } of created Result nodes
@@ -323,6 +326,20 @@ function previewTargets() {
         app.graph?.getNodeById?.(node.id) === node && node.inputs?.find((i) => i.name === "result")?.link != null);
 }
 
+// The image inside a preview blob. ComfyUI's previews are a bare JPEG / PNG;
+// ComfyUI-VideoHelperSuite's animated sampling previews (its own message
+// format) put a short header in front (frame index, node id). Search the
+// image signature in the first bytes instead of assuming a header length.
+async function previewImageBlob(blob) {
+    const head = new Uint8Array(await blob.slice(0, 64).arrayBuffer());
+    for (let i = 0; i + 3 < head.length; i++) {
+        const jpeg = head[i] === 0xff && head[i + 1] === 0xd8 && head[i + 2] === 0xff;
+        const png = head[i] === 0x89 && head[i + 1] === 0x50 && head[i + 2] === 0x4e && head[i + 3] === 0x47;
+        if (jpeg || png) return i === 0 ? blob : blob.slice(i, blob.size, jpeg ? "image/jpeg" : "image/png");
+    }
+    return null;
+}
+
 // Preview frames arrive faster than they may decode: keep only the newest.
 let pendingBlob = null;
 let decoding = false;
@@ -339,7 +356,9 @@ async function onPreviewBlob(blob) {
             const b = pendingBlob;
             pendingBlob = null;
             await areaReady;
-            const frame = await createImageBitmap(b);
+            const image = await previewImageBlob(b);
+            if (!image) continue;
+            const frame = await createImageBitmap(image);
             const area = currentArea();
             for (const { node, view } of previewTargets()) view.showPreview(frame, mode, area, upstreamCanvasImage(node));
             frame.close();
@@ -349,6 +368,47 @@ async function onPreviewBlob(blob) {
     } finally {
         decoding = false;
     }
+}
+
+// Default: api's b_preview_with_metadata event - what ComfyUI's frontend
+// itself uses for previews.
+//
+// With ComfyUI-VideoHelperSuite installed: preview images straight from
+// ComfyUI's WebSocket (an own "message" listener: reads only). VHS stops api's
+// b_preview (stopImmediatePropagation) while its animated preview runs - and
+// keeps doing so after its setting is switched off, until reload - and sends
+// its own previews without b_preview_with_metadata.
+function vhsInstalled() {
+    return !!globalThis.LiteGraph?.registered_node_types?.VHS_VideoCombine;
+}
+
+// Binary message = uint32 type + payload:
+//   1 = preview image: uint32 format + image (VHS: + its header, see above)
+//   4 = preview with metadata: uint32 length + JSON + image
+let watchedSocket = null;
+
+async function onSocketMessage(e) {
+    if (typeof e.data === "string") return;
+    const buf = e.data instanceof ArrayBuffer ? e.data : await e.data?.arrayBuffer?.();
+    if (!buf || buf.byteLength < 8) return;
+    const dv = new DataView(buf);
+    const type = dv.getUint32(0);
+    if (type === 1) onPreviewBlob(new Blob([buf.slice(8)]));
+    else if (type === 4) onPreviewBlob(new Blob([buf.slice(8 + dv.getUint32(4))]));
+}
+
+// Show the detected source in the settings (read-only line).
+function updateSourceSetting() {
+    const setting = app.extensionManager?.setting;
+    const value = vhsInstalled() ? SOURCE_VHS : SOURCE_NATIVE;
+    if (setting && setting.get(SETTING_PREVIEW_SOURCE) !== value) setting.set(SETTING_PREVIEW_SOURCE, value);
+}
+
+function watchSocket() {
+    const ws = api.socket;
+    if (!ws || ws === watchedSocket) return;
+    watchedSocket = ws;
+    ws.addEventListener("message", onSocketMessage);
 }
 
 function endPreviews(note) {
@@ -371,6 +431,16 @@ app.registerExtension({
             options: PREVIEW_MODES,
             defaultValue: "area",
         },
+        {
+            id: SETTING_PREVIEW_SOURCE,
+            category: ["XenoForge Inpaint Canvas", "Live preview", "Source"],
+            name: "Live preview source (detected)",
+            tooltip: `${SOURCE_NATIVE}: ComfyUI's own preview event. ${SOURCE_VHS}: ComfyUI-VideoHelperSuite is installed `
+                + "(it intercepts preview events), so the previews are read from ComfyUI's connection directly. Display only.",
+            type: "text",
+            defaultValue: SOURCE_NATIVE,
+            attrs: { disabled: true },
+        },
     ],
 
     setup() {
@@ -382,7 +452,20 @@ app.registerExtension({
                 console.warn("[XenoForge Inpaint Canvas] live preview area:", err);
             });
         });
-        api.addEventListener("b_preview_with_metadata", ({ detail }) => onPreviewBlob(detail?.blob));
+        // Preview images (see vhsInstalled). The socket is replaced on
+        // reconnect - "status" comes with every (re)connect.
+        // Checked at use, not once here: independent of the order packs load.
+        const watchIfVhs = () => {
+            updateSourceSetting();
+            if (vhsInstalled()) watchSocket();
+        };
+        watchIfVhs();
+        api.addEventListener("status", watchIfVhs);
+        api.addEventListener("reconnected", watchIfVhs);
+        api.addEventListener("execution_start", watchIfVhs);
+        api.addEventListener("b_preview_with_metadata", ({ detail }) => {
+            if (!vhsInstalled()) onPreviewBlob(detail?.blob);
+        });
         api.addEventListener("progress", ({ detail }) => {
             for (const { view } of liveViews) view.setPreviewStep(detail?.value, detail?.max);
         });

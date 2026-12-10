@@ -182,9 +182,8 @@ result.
   the workflow, the preview is blended into the original through the soft
   mask, so only the masked part changes (setting: area / full image / off).
   Quality and size follow ComfyUI's own preview settings (*Live preview
-  method*, launch option `--preview-size`). VideoHelperSuite's *Display
-  animated previews when sampling* replaces ComfyUI's previews - turn it
-  off for this.
+  method*, launch option `--preview-size`). VideoHelperSuite's animated
+  sampling previews work too (limited to 512 px by VHS).
 
 ## Example workflow
 
