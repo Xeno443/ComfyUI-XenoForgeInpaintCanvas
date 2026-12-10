@@ -4,6 +4,33 @@ A Forge-style inpaint canvas **inside a ComfyUI node**: load an image, paint
 the mask right in the workflow, and wire the node's `image` and `mask` outputs
 into your inpaint setup. No extra dialog, no separate editor window.
 
+## Features
+
+What this pack adds on top of standard ComfyUI:
+
+- **Paint the mask inside the node** - brush, eraser, undo / redo, zoom,
+  pan and a maximized view, right in the workflow instead of the separate
+  mask editor.
+- **Paint-bucket fill** - Ctrl + click fills the area enclosed by your
+  strokes.
+- **One-click auto-mask** - mask the character or the background with a
+  segmentation model, then refine it by hand.
+- **Send-to loop** - send any result back into the canvas with one click
+  (Preview / Save Image, Inpaint Result, any node's right-click menu), as in
+  Forge's "send to inpaint".
+- **Result view** - compare slider against the original, a reminder until
+  the result is sent back, and a large live preview while sampling in which
+  only the masked part changes.
+- **Copy and paste** - copy the image or result with a button or Ctrl+C;
+  paste or drop images into the canvas.
+- **Keyboard-layout-proof shortcuts** - letters only, changeable in the
+  settings.
+- **Forge-style inpaint helpers** - "Only masked" crop and merge (padding
+  in pixels, Forge's mask blur) and Forge's step modes.
+- **No extra Python requirements, no model-specific code** - should work
+  with any model ComfyUI can sample with; an SDXL example workflow is in
+  ComfyUI's template browser.
+
 Works with the classic node renderer and with Nodes 2.0. Every node has a
 help page in ComfyUI's node help panel (select the node, then the **(i)**
 button in the toolbar above it, or the node library).
