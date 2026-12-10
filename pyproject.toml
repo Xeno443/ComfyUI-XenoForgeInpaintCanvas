@@ -11,6 +11,6 @@ Documentation = "https://github.com/Xeno443/ComfyUI-XenoForgeInpaintCanvas#readm
 "Bug Tracker" = "https://github.com/Xeno443/ComfyUI-XenoForgeInpaintCanvas/issues"
 
 [tool.comfy]
-PublisherId = ""
+PublisherId = "xeno443"
 DisplayName = "XenoForge Inpaint Canvas"
 Icon = ""
