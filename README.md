@@ -30,7 +30,8 @@ keeps image and mask (by file name) when it is saved and reopened.
 - **Undo / Redo** - undo for the canvas only (Ctrl+Z / Ctrl+Y); the number
   of steps is in the settings.
 - **Clear** - removes the whole mask (Ctrl+X).
-- **Copy** - copies the image (without the mask) to the clipboard as PNG.
+- **Copy** - copies the image (without the mask) to the clipboard as PNG
+  (Ctrl+C).
 - **Center** - fits the image back into the view (R).
 - **Maximize** - shows the editor in the whole browser window (F, Esc to
   leave).
@@ -173,7 +174,7 @@ result.
   pointer, the result right of it; after a new result the divider starts at
   the left edge. Mouse wheel zooms, right-drag pans, R or double-click fits;
   the zoom is kept between runs of the same size.
-- **Copy** - copies the result shown to the clipboard as PNG.
+- **Copy** - copies the result shown to the clipboard as PNG (Ctrl+C).
 - **Center / Maximize** - as on the canvas (R, F, Esc).
 - **Bottom bar** - the result size; a red "Result not applied yet" until the
   result is sent back.
@@ -237,8 +238,14 @@ layout.
 | **F** | Maximize to the browser window (**Esc** or **F** to leave) |
 | **Ctrl+Z** / **Ctrl+Y** | Undo / redo (canvas only) |
 | **Ctrl+X** | Clear the mask |
+| **Ctrl+C** | Copy the image (without the mask) to the clipboard |
 
 On macOS use Cmd instead of Ctrl for the fill.
+
+The letter keys above are defaults: *Settings → XenoForge Inpaint Canvas →
+Shortcuts* changes eraser, brush size, center, maximize, undo, redo and
+clear (letters only, so every keyboard layout works), with a *Reset to
+default* button. Ctrl+C, Ctrl+V, Shift and the mouse are fixed.
 
 The bottom bar shows the mask size (e.g. `Mask 412×380`): the
 box around all masked areas, in image pixels. Use it to see at a glance
@@ -300,6 +307,8 @@ into ComfyUI's Python (`pip install transparent-background`) and restart.
   if the canvas mask is empty; Inpaint Size from Mask checks it too.
 - Max steps (default 50): upper limit of the steps field on Inpaint Steps.
 - Live preview in Inpaint Result: area (default) / full image / off.
+- Shortcuts: the letter keys of eraser, brush size, center, maximize, undo,
+  redo and clear; *Reset to default* button.
 - Auto-mask: default model and which models appear in the dropdown.
 
 ## Install

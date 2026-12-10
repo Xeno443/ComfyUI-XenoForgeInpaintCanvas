@@ -33,9 +33,14 @@ Shortcuts act while the pointer is over the canvas area.
 | Right drag | Pan |
 | **R** / Center | Re-center |
 | **F** / Maximize | Maximize to the browser window (**Esc** or **F** to leave) |
-| Copy | Copy the image (without the mask) to the clipboard as PNG |
+| **Ctrl+C** / Copy | Copy the image (without the mask) to the clipboard as PNG |
 | **Ctrl+Z** / **Ctrl+Y** | Undo / redo (canvas only) |
 | **Ctrl+X** | Clear the mask |
+
+The letter keys are defaults - *Settings > XenoForge Inpaint Canvas >
+Shortcuts* changes E, W, R, F and the letters of Ctrl+Z / Y / X (letters
+only), with a *Reset to default* button. Ctrl+C, Ctrl+V, Shift and the mouse
+are fixed. Button tooltips show the current keys.
 
 The bottom bar shows the mask size (e.g. `Mask 412×380`): the box around all
 masked areas, in image pixels.

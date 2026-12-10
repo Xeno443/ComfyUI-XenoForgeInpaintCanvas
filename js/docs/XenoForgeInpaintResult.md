@@ -22,7 +22,10 @@ visible.
 | Right drag | Pan |
 | **R** / double-click / Center | Fit the image |
 | **F** / Maximize | Maximize to the browser window (**Esc** or **F** to leave) |
-| Copy | Copy the result shown to the clipboard as PNG |
+| **Ctrl+C** / Copy | Copy the result shown to the clipboard as PNG |
+
+R and F are the canvas's Center / Maximize keys - changeable in *Settings >
+XenoForge Inpaint Canvas > Shortcuts*.
 
 Zoom and pan are kept between runs while the image size stays the same, so
 loop after loop can be compared at the same spot. The divider keeps working

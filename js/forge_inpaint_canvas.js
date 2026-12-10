@@ -323,6 +323,85 @@ function getSetting(id, fallback) {
     return v === undefined || v === null ? fallback : v;
 }
 
+// ---------- shortcuts (Settings > XenoForge Inpaint Canvas > Shortcuts) ----------
+// Letters only (work on any keyboard layout). Active only while the pointer
+// is over an image area. If two actions share a key, the first in this list
+// wins (the key handlers check in this order) and a toast warns.
+// Fixed, not listed: Ctrl+C (copy image), Ctrl+V (paste), Ctrl+A, Esc,
+// Shift (temporary eraser), Ctrl/Ctrl+Shift + click (fill / erase area).
+const KEY_SETTINGS = [
+    { action: "eraser", name: "Eraser on/off", def: "E", ctrl: false },
+    { action: "brushSize", name: "Brush size (hold + mouse wheel)", def: "W", ctrl: false },
+    { action: "center", name: "Center image (also Inpaint Result)", def: "R", ctrl: false },
+    { action: "maximize", name: "Maximize (also Inpaint Result)", def: "F", ctrl: false },
+    { action: "undo", name: "Undo: Ctrl + (Ctrl + Shift + it = redo)", def: "Z", ctrl: true },
+    { action: "redo", name: "Redo: Ctrl +", def: "Y", ctrl: true },
+    { action: "clear", name: "Clear mask: Ctrl +", def: "X", ctrl: true },
+].map((s) => ({ ...s, id: `XenoForgeInpaintCanvas.Key.${s.action[0].toUpperCase()}${s.action.slice(1)}` }));
+const SETTING_KEY_RESET = "XenoForgeInpaintCanvas.Key.Reset";
+const KEY_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+const CTRL_KEY_LETTERS = KEY_LETTERS.filter((l) => !"ACV".includes(l)); // select all / copy / paste stay
+
+// The key of an action, lower case (as KeyboardEvent.key.toLowerCase()).
+function shortcutKey(action) {
+    const s = KEY_SETTINGS.find((x) => x.action === action);
+    const v = getSetting(s.id, s.def);
+    return (typeof v === "string" && /^[A-Za-z]$/.test(v) ? v : s.def).toLowerCase();
+}
+
+// Toast for keys used twice in the same group (plain / Ctrl).
+let shortcutCheckPending = false;
+function scheduleShortcutCheck() {
+    if (shortcutCheckPending) return;
+    shortcutCheckPending = true;
+    setTimeout(() => {
+        shortcutCheckPending = false;
+        for (const ctrl of [false, true]) {
+            const byKey = new Map();
+            for (const s of KEY_SETTINGS.filter((x) => x.ctrl === ctrl)) {
+                const k = shortcutKey(s.action).toUpperCase();
+                byKey.set(k, [...(byKey.get(k) || []), s.name.split(/[:(]/)[0].trim()]);
+            }
+            for (const [k, names] of byKey) {
+                if (names.length > 1) toast("warn", `Shortcut ${ctrl ? "Ctrl+" : ""}${k} is used ${names.length} times (${names.join(", ")}) - only "${names[0]}" works.`);
+            }
+        }
+    }, 0);
+}
+
+function shortcutSettings() {
+    const settings = KEY_SETTINGS.map((s) => ({
+        id: s.id,
+        category: ["XenoForge Inpaint Canvas", "Shortcuts", s.name],
+        name: s.name,
+        tooltip: `Default: ${s.ctrl ? "Ctrl+" : ""}${s.def}. Works while the pointer is over the image area. Letters only, so any keyboard layout works.`,
+        type: "combo",
+        options: s.ctrl ? CTRL_KEY_LETTERS : KEY_LETTERS,
+        defaultValue: s.def,
+        onChange: scheduleShortcutCheck,
+    }));
+    // A button, not a value (custom-rendered setting entry).
+    settings.push({
+        id: SETTING_KEY_RESET,
+        category: ["XenoForge Inpaint Canvas", "Shortcuts", "~Reset"],
+        name: "Reset shortcuts to default",
+        type: () => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.textContent = "Reset to default";
+            b.className = "p-button p-component p-button-secondary p-button-sm";
+            b.addEventListener("click", async () => {
+                const store = app.extensionManager?.setting;
+                for (const s of KEY_SETTINGS) await store?.set(s.id, s.def);
+                toast("success", "Shortcuts reset to default.");
+            });
+            return b;
+        },
+        defaultValue: false,
+    });
+    return settings;
+}
+
 // Send button on Preview / Save Image: the single upstream canvas (or the only
 // canvas) -> send; otherwise a small menu at the pointer (fallback without a
 // pointer event: the canvas used last).
@@ -516,7 +595,7 @@ class ImageArea {
 
     // ----- hooks -----
     copySource() { return null; } // loaded <img> the Copy button copies, or null
-    copyTitle() { return "Copy the image to the clipboard (PNG)"; }
+    copyTitle() { return "Copy the image to the clipboard (PNG, Ctrl+C)"; }
     contentSize() { return null; } // { w, h } in image px, or null
     layers() { return []; } // elements placed in the content box
     afterLayout() {}
@@ -527,8 +606,8 @@ class ImageArea {
 
     buildBottomBar(infoChildren) {
         this.btnCopy = iconButton("copy", "Copy", this.copyTitle());
-        this.btnCenter = iconButton("center", "Center", "Re-center (R). Mouse wheel = zoom, right-drag = pan");
-        this.btnMax = iconButton("maximize", "Maximize", "Maximize to the browser window (F, Esc to leave)");
+        this.btnCenter = iconButton("center", "Center", "");
+        this.btnMax = iconButton("maximize", "Maximize", "");
         this.status = el("span", { class: "fic-status" });
         return el("div", { class: "fic-bar fic-bottom" }, [
             el("div", { class: "fic-info" }, [...infoChildren, this.status]),
@@ -559,18 +638,24 @@ class ImageArea {
             this.btnMax.classList.toggle("fic-active", e.newState === "open");
             this.focusEl.focus({ preventScroll: true });
         });
+        // Tooltips name the keys from the settings: refreshed on entering.
+        root.addEventListener("pointerenter", () => this.updateShortcutTitles());
+        this.updateShortcutTitles();
         this.btnCopy.addEventListener("click", () => this.copyImage());
         this.btnCenter.addEventListener("click", () => this.resetView());
         this.btnMax.addEventListener("click", () => this.toggleMaximize());
         new ResizeObserver(() => this.layout()).observe(stage);
     }
 
-    // R / F / Esc; true if handled.
+    // Center / Maximize keys (settings, default R / F), Esc, Ctrl+C (copy
+    // image); true if handled.
     handleViewKey(e) {
         const k = e.key.toLowerCase();
         const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
-        if (plain && k === "r") this.resetView();
-        else if (plain && k === "f") { if (!e.repeat) this.toggleMaximize(); }
+        const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+        if (plain && k === shortcutKey("center")) this.resetView();
+        else if (plain && k === shortcutKey("maximize")) { if (!e.repeat) this.toggleMaximize(); }
+        else if (mod && k === "c") { if (!e.repeat) this.copyImage(); }
         else if (k === "escape" && this.isMaximized()) this.toggleMaximize();
         else return false;
         return true;
@@ -583,6 +668,12 @@ class ImageArea {
         this.status.classList.toggle("fic-error", !!error);
         this.status.classList.toggle("fic-busy", !error && !!busy);
         if (error) console.error(TAG, text);
+    }
+
+    updateShortcutTitles() {
+        const key = (a) => shortcutKey(a).toUpperCase();
+        this.btnCenter.title = `Re-center (${key("center")}). Mouse wheel = zoom, right-drag = pan`;
+        this.btnMax.title = `Maximize to the browser window (${key("maximize")}, Esc to leave)`;
     }
 
     // Copy button: copySource() as PNG to the system clipboard. The blob is
@@ -769,13 +860,13 @@ class CanvasEditor extends ImageArea {
         this.fileInput = el("input", { type: "file", accept: "image/*", class: "fic-file" });
         this.btnBrush = iconButton("brush", "Brush", "Brush");
         this.btnBrush.classList.add("fic-active");
-        this.btnEraser = iconButton("eraser", "Eraser", "Eraser (E toggles, hold Shift for a temporary eraser)");
-        this.size = el("input", { type: "range", min: "1", max: "300", step: "1", value: String(this.brushSize), class: "fic-range", title: "Brush size (W + mouse wheel)" });
+        this.btnEraser = iconButton("eraser", "Eraser", "");
+        this.size = el("input", { type: "range", min: "1", max: "300", step: "1", value: String(this.brushSize), class: "fic-range" });
         this.sizeLabel = el("span", { class: "fic-value", text: String(this.brushSize) });
         this.updateSizeFill();
-        this.btnUndo = iconButton("undo", "Undo", "Undo (Ctrl+Z)");
-        this.btnRedo = iconButton("redo", "Redo", "Redo (Ctrl+Y)");
-        this.btnClear = iconButton("trash", "Clear", "Clear the mask (Ctrl+X)");
+        this.btnUndo = iconButton("undo", "Undo", "");
+        this.btnRedo = iconButton("redo", "Redo", "");
+        this.btnClear = iconButton("trash", "Clear", "");
         this.boxReadout = el("span", { class: "fic-box", title: "Mask size: the box around all masked areas, in image pixels" });
 
         this.image = el("img", { class: "fic-image", draggable: "false" });
@@ -853,7 +944,7 @@ class CanvasEditor extends ImageArea {
         root.addEventListener("keyup", (e) => {
             const k = e.key.toLowerCase();
             if (k === "control" || k === "meta") this.updateFillCursor(e);
-            if (k === "w") this.heldW = false;
+            if (k === shortcutKey("brushSize")) this.heldW = false;
             if (k === "shift") this.setHeldShift(false);
             e.stopPropagation();
         });
@@ -904,13 +995,17 @@ class CanvasEditor extends ImageArea {
         if (k === "shift") { this.setHeldShift(true); return; }
         if (k === "control" || k === "meta") { this.updateFillCursor(e); return; }
         const mod = e.ctrlKey || e.metaKey;
+        const plain = !mod && !e.altKey;
+        // Keys from the settings (defaults Ctrl+Z / Y / X, E, W, R, F); checked in
+        // the settings' order, so with a doubled key the first action wins.
+        const keyUndo = shortcutKey("undo");
         let handled = true;
-        if (mod && k === "z" && !e.shiftKey) this.undo();
-        else if (mod && (k === "y" || (k === "z" && e.shiftKey))) this.redo();
-        else if (mod && k === "x" && !e.shiftKey) this.clear(); // as in Forge Neo
-        else if (!mod && !e.altKey && k === "w") this.heldW = true; // W + wheel = brush size
-        else if (!mod && !e.altKey && k === "e") { if (!e.repeat) this.setErase(!this.erase); }
-        else if (this.handleViewKey(e)) { /* R, F, Esc */ }
+        if (mod && k === keyUndo && !e.shiftKey) this.undo();
+        else if (mod && (k === shortcutKey("redo") || (k === keyUndo && e.shiftKey))) this.redo();
+        else if (mod && k === shortcutKey("clear") && !e.shiftKey) this.clear(); // Ctrl+X as in Forge Neo
+        else if (plain && k === shortcutKey("eraser")) { if (!e.repeat) this.setErase(!this.erase); }
+        else if (plain && k === shortcutKey("brushSize")) this.heldW = true; // held + wheel = brush size
+        else if (this.handleViewKey(e)) { /* center, maximize, Esc, Ctrl+C */ }
         else handled = false;
 
         if (handled) {
@@ -951,8 +1046,18 @@ class CanvasEditor extends ImageArea {
         return this.hasImage() ? { w: this.mask.width, h: this.mask.height } : null;
     }
 
+    updateShortcutTitles() {
+        super.updateShortcutTitles();
+        const key = (a) => shortcutKey(a).toUpperCase();
+        this.btnEraser.title = `Eraser (${key("eraser")} toggles, hold Shift for a temporary eraser)`;
+        this.size.title = `Brush size (${key("brushSize")} + mouse wheel)`;
+        this.btnUndo.title = `Undo (Ctrl+${key("undo")})`;
+        this.btnRedo.title = `Redo (Ctrl+${key("redo")})`;
+        this.btnClear.title = `Clear the mask (Ctrl+${key("clear")})`;
+    }
+
     copySource() { return this.hasImage() ? this.image : null; }
-    copyTitle() { return "Copy the image to the clipboard (PNG, without the mask)"; }
+    copyTitle() { return "Copy the image to the clipboard (PNG, without the mask, Ctrl+C)"; }
 
     layers() {
         return [this.image, this.mask];
@@ -1489,6 +1594,7 @@ app.registerExtension({
             type: "boolean",
             defaultValue: true,
         },
+        ...shortcutSettings(),
     ],
 
     setup() {

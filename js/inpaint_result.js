@@ -154,7 +154,8 @@ class ResultView extends ImageArea {
             root.addEventListener(type, (e) => e.stopPropagation());
         }
         root.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); });
-        // Keys (R, F, Esc) and the wheel act while the image area has focus.
+        // Keys (center / maximize from the settings, Esc, Ctrl+C) and the wheel
+        // act while the image area has focus.
         stage.addEventListener("pointerenter", () => stage.focus({ preventScroll: true }));
         stage.addEventListener("pointerleave", () => {
             if (!this.pan && !this.isMaximized() && document.activeElement === stage) stage.blur();
@@ -177,7 +178,7 @@ class ResultView extends ImageArea {
 
     // Copy button: the result image shown (not the original, not the preview).
     copySource() { return this.results[this.index] ? this.imgResult : null; }
-    copyTitle() { return "Copy the result image to the clipboard (PNG)"; }
+    copyTitle() { return "Copy the result image to the clipboard (PNG, Ctrl+C)"; }
 
     contentSize() {
         if (this.previewing) return this.previewing;
