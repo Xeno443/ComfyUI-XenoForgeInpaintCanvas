@@ -26,7 +26,7 @@ class XenoForgeInpaintResult(io.ComfyNode):
             is_output_node=True,
             inputs=[
                 io.Image.Input("original", optional=True, tooltip="The original, e.g. the canvas node's image. Adds the compare slider (original left of it)"),
-                io.Image.Input("result", tooltip="The result, e.g. Inpaint Stitch's output"),
+                io.Image.Input("result", tooltip="The result, e.g. Inpaint Merge's output"),
             ],
             outputs=[],
         )

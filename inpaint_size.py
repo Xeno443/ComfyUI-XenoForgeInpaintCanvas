@@ -2,14 +2,14 @@
 width / height that follows its shape (the idea of Forge's "Inpaint Mask
 Tools" autoadjust; own code).
 
-Meant for Inpaint Crop (CropAndStitch pack):
-- `context_mask` -> Crop's optional_context_mask: the mask's bounding box
-  plus `padding` px per side (clamped to the image), i.e. Forge's "Only
-  masked padding" in pixels. Crop's own context factor is set to 1.0.
-- `width` / `height` -> Crop's output_target_width / _height: the context
-  box's aspect ratio, scaled to `megapixels`. Crop widens its crop to the
-  target's aspect ratio; with the box's own ratio that widening is nil, so a
-  tall mask gets a tall crop instead of a square one.
+Meant for Inpaint Prepare:
+- `context_mask` -> Prepare's context_mask: the mask's bounding box plus
+  `padding` px per side (clamped to the image), i.e. Forge's "Only masked
+  padding" in pixels.
+- `width` / `height` -> Prepare's width / height: the context box's aspect
+  ratio, scaled to `megapixels`. Prepare widens its area to the target's
+  aspect ratio; with the box's own ratio that widening is nil, so a tall
+  mask gets a tall area instead of a square one.
 """
 
 import logging
@@ -23,7 +23,7 @@ from .canvas_node import EMPTY_MASK_ERROR
 
 MEGAPIXEL = 1024 * 1024  # 1.0 = 1024 x 1024, as Comfy's ImageScaleToTotalPixels
 MAX_SIZE = 16384  # nodes.MAX_RESOLUTION
-MIN_SIZE = 64  # Inpaint Crop's minimum target size
+MIN_SIZE = 64  # Inpaint Prepare's minimum width / height
 
 
 def _round_up(value, multiple):
@@ -47,7 +47,7 @@ def inpaint_size(mask, megapixels, padding, shrink_large, max_aspect, multiple):
     context = torch.zeros((1, img_h, img_w), dtype=torch.float32)
     bbox = _bbox(mask)
     if bbox is None:
-        # Crop falls back to the whole image.
+        # Prepare falls back to the whole image.
         x1, y1, x2, y2 = 0, 0, img_w, img_h
         received = f"In:  no mask - whole image {img_w}x{img_h}"
     else:
@@ -60,7 +60,7 @@ def inpaint_size(mask, megapixels, padding, shrink_large, max_aspect, multiple):
 
     w, h = float(x2 - x1), float(y2 - y1)
     notes = []
-    # Very thin areas: widen the short side (Crop adds that as context).
+    # Very thin areas: widen the short side (Prepare adds that as context).
     if w / h > max_aspect:
         h = w / max_aspect
         notes.append(f"aspect capped {max_aspect:g}:1")
@@ -90,9 +90,9 @@ class XenoForgeInpaintSizeFromMask(io.ComfyNode):
             display_name="Inpaint Size from Mask",
             category="image/inpaint",
             description=(
-                "Forge-style 'Only masked' for Inpaint Crop: context_mask = mask bounding box + padding px "
-                "(-> optional_context_mask, Crop's context factor 1.0); width / height shaped like that area "
-                "(-> output_target_width / _height). Small areas are scaled up to the target megapixels; "
+                "Forge-style 'Only masked' for Inpaint Prepare: context_mask = mask bounding box + padding px "
+                "(-> context_mask); width / height shaped like that area "
+                "(-> width / height). Small areas are scaled up to the target megapixels; "
                 "large ones keep their own size unless shrink_large is on."
             ),
             inputs=[
@@ -103,7 +103,7 @@ class XenoForgeInpaintSizeFromMask(io.ComfyNode):
                 ),
                 io.Int.Input(
                     "padding", default=32, min=0, max=1024, step=4,
-                    tooltip="Context around the mask in pixels per side, as Forge's 'Only masked padding'. Set Inpaint Crop's context_from_mask_extend_factor to 1.0",
+                    tooltip="Context around the mask in pixels per side, as Forge's 'Only masked padding'",
                 ),
                 io.Boolean.Input(
                     "shrink_large", default=False,
@@ -115,7 +115,7 @@ class XenoForgeInpaintSizeFromMask(io.ComfyNode):
                 ),
                 io.Int.Input(
                     "multiple", default=32, min=8, max=128, step=8,
-                    tooltip="Round width / height up to a multiple of this. Set the same as Inpaint Crop's output_padding",
+                    tooltip="Round width / height up to a multiple of this (32 suits SDXL)",
                 ),
                 # Hidden; the frontend sends the "Abort on empty mask" setting
                 # here (fallback for masks that don't come from the canvas).
@@ -124,7 +124,7 @@ class XenoForgeInpaintSizeFromMask(io.ComfyNode):
             outputs=[
                 io.Int.Output("width", display_name="width"),
                 io.Int.Output("height", display_name="height"),
-                io.Mask.Output("context_mask", display_name="context_mask", tooltip="Mask bounding box + padding, for Inpaint Crop's optional_context_mask"),
+                io.Mask.Output("context_mask", display_name="context_mask", tooltip="Mask bounding box + padding, for Inpaint Prepare's context_mask"),
             ],
         )
 

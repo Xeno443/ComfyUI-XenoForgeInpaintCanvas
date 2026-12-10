@@ -5,7 +5,7 @@ optionally compares it with the original.
 
 ## Inputs
 
-- `result` - the result, e.g. Inpaint Stitch's output.
+- `result` - the result, e.g. Inpaint Merge's output.
 - `original` (optional) - the original, e.g. the canvas node's image. Adds
   the compare view.
 

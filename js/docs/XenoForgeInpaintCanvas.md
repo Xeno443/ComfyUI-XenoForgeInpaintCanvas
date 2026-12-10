@@ -47,7 +47,7 @@ message. Turn it off to pass an empty mask on.
 
 ## Typical inpaint chain
 
-Canvas → Inpaint Crop → VAE Encode → Set Latent Noise Mask → KSampler →
-VAE Decode → Inpaint Stitch → Inpaint Result. This matches Forge's *Only
+Canvas → Inpaint Prepare → VAE Encode → Set Latent Noise Mask → KSampler →
+VAE Decode → Inpaint Merge → Inpaint Result. This matches Forge's *Only
 masked* with *masked content: original*; **Inpaint Size from Mask** gives
-Crop webui-style padding and size, **Inpaint Steps** webui-style steps.
+Prepare webui-style padding and size, **Inpaint Steps** webui-style steps.

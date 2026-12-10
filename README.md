@@ -4,10 +4,6 @@ A Forge-style inpaint canvas **inside a ComfyUI node**: load an image, paint
 the mask right in the workflow, and wire the node's `image` and `mask` outputs
 into your inpaint setup. No extra dialog, no separate editor window.
 
-> **The example workflows need
-> [ComfyUI-Inpaint-CropAndStitch](https://github.com/lquesada/ComfyUI-Inpaint-CropAndStitch)**
-> (Inpaint Crop / Inpaint Stitch). Install it as well to use them.
-
 Works with the classic node renderer and with Nodes 2.0. Every node has a
 help page in ComfyUI's node help panel (select the node, then the **(i)**
 button in the toolbar above it, or the node library).
@@ -70,11 +66,10 @@ More: [Auto-mask](#auto-mask).
 
 <p align="center"><a href="images/Inpaint_Size_from_Mask.png"><img src="images/thumbs/Inpaint_Size_from_Mask.jpg" alt="Inpaint Size from Mask"></a></p>
 
-Gives *Inpaint Crop* Forge's "Only masked" behaviour: a fixed padding in
+Forge's "Only masked" behaviour for *Inpaint Prepare*: a fixed padding in
 pixels around the mask, and a sampling size shaped like the masked area.
-Connect `context_mask` to Crop's `optional_context_mask`, `width` / `height`
-to Crop's `output_target_width` / `output_target_height`, and set Crop's
-`context_from_mask_extend_factor` to 1.0.
+Connect `context_mask`, `width` and `height` to Prepare's inputs of the
+same name.
 
 - **mask** (input) - usually the canvas node's `mask`.
 - **megapixels** - target sampling size, 1.0 = 1024 x 1024; smaller areas
@@ -85,15 +80,57 @@ to Crop's `output_target_width` / `output_target_height`, and set Crop's
   Off: they are sampled at their own size, as in Forge.
 - **max_aspect** - longest side / shortest side at most; thinner areas get
   extra context on the short side.
-- **multiple** - rounds width / height up to a multiple of this; set it the
-  same as Crop's `output_padding`.
+- **multiple** - rounds width / height up to a multiple of this (32 suits
+  SDXL).
 - **Outputs** - `width`, `height`, `context_mask` (the mask's box plus
   padding - only its outline counts).
 - **Info box** - after a run: what came in and what goes out, e.g.
   `In: mask 707x299, +32 px = 771x350` / `Out: 1536x704 (1.03 MP), upscaled`.
 
-Padding compared to Forge / A1111 and the Crop-style alternative:
+Padding compared to Forge / A1111:
 [help page](js/docs/XenoForgeInpaintSizeFromMask.md).
+
+### Inpaint Prepare
+
+<p align="center"><a href="images/Inpaint_Prepare.png"><img src="images/thumbs/Inpaint_Prepare.jpg" alt="Inpaint Prepare"></a></p>
+
+Cuts the masked area out of the image and scales it to the sampling size;
+**Inpaint Merge** puts the result back. Usually: canvas + Inpaint Size from
+Mask → Prepare → VAE Encode / Set Latent Noise Mask → KSampler → VAE Decode
+→ Merge.
+
+- **image**, **mask** (inputs) - usually from the canvas node.
+- **context_mask** (optional input) - area to include at least, from
+  Inpaint Size from Mask.
+- **width / height** - sampling size (fixed target; usually from Inpaint
+  Size from Mask).
+- **upscale_method** - how the area is scaled, here and back in Merge.
+- **blend_mode** - where the soft edge between new and original lies:
+  `centered` (default) runs across the mask's edge, like Forge's mask blur;
+  `outside` grows the mask and lies outside it, so everything painted is
+  fully replaced; `inside` lies inside the mask and nothing outside it
+  changes.
+- **blend_pixels** - width of the soft edge in pixels (default 16 =
+  Forge's mask blur 4).
+- **Outputs** - `merge_data` (for Merge), `image` (the area at width x
+  height, for VAE Encode), `mask` (for Set Latent Noise Mask).
+
+More: [help page](js/docs/XenoForgeInpaintPrepare.md).
+
+### Inpaint Merge
+
+<p align="center"><a href="images/Inpaint_Merge.png"><img src="images/thumbs/Inpaint_Merge.jpg" alt="Inpaint Merge"></a></p>
+
+Scales the sampled area back and blends it into the original with
+Prepare's soft edge. Pixels outside the area stay exactly as they were - no
+VAE round trip there.
+
+- **merge_data** (input) - from Inpaint Prepare.
+- **image** (input) - the sampled area, from VAE Decode.
+- **Output** - `image`, the full-size result (e.g. for Inpaint Result and
+  Save Image).
+
+More: [help page](js/docs/XenoForgeInpaintMerge.md).
 
 ### Inpaint Steps
 
@@ -126,7 +163,7 @@ to the canvas for the next pass. It saves nothing permanently (like Preview
 Image) - connect the result to a Save Image node as well to keep every
 result.
 
-- **result** (input) - the result, e.g. Inpaint Stitch's output.
+- **result** (input) - the result, e.g. Inpaint Merge's output.
 - **original** (optional input) - the original, e.g. the canvas image; adds
   the compare view.
 - **Send to Inpaint Canvas** - loads the result into the canvas node. After a
@@ -143,18 +180,19 @@ result.
 
 ## Example workflow
 
-![SDXL inpaint example workflow](example_workflows/xenoforge-inpaint-sdxl.png)
+![SDXL inpaint example workflow](example_workflows/xenoforge-inpaint-sdxl-v2.png)
 
-An SDXL inpaint loop like Forge's *Only masked*: canvas → Inpaint Crop →
-VAE Encode → Set Latent Noise Mask → KSampler → VAE Decode → Inpaint Stitch →
+An SDXL inpaint loop like Forge's *Only masked*: canvas → Inpaint Prepare →
+VAE Encode → Set Latent Noise Mask → KSampler → VAE Decode → Inpaint Merge →
 Inpaint Result (+ Save Image), with Inpaint Size from Mask and Inpaint Steps.
+Needs only this pack and ComfyUI. The sampling and merging nodes sit in the
+*Generation Subgraph*; its node shows cfg, sampler, scheduler, blend_mode
+and blend_pixels, so there is no need to open it.
 
 - **Open it:** ComfyUI's **Templates** browser lists it under this pack, or
   drag the image above (it contains the workflow) or
-  [`example_workflows/xenoforge-inpaint-sdxl.json`](example_workflows/xenoforge-inpaint-sdxl.json)
+  [`example_workflows/xenoforge-inpaint-sdxl-v2.json`](example_workflows/xenoforge-inpaint-sdxl-v2.json)
   into ComfyUI.
-- **Needs** [ComfyUI-Inpaint-CropAndStitch](https://github.com/lquesada/ComfyUI-Inpaint-CropAndStitch)
-  for Inpaint Crop / Stitch.
 - Pick your SDXL checkpoint in *Load Checkpoint* (the workflow has the
   placeholder `your_sdxl_model.safetensors`), load an image into the canvas,
   paint, queue, then **Send to Inpaint Canvas** for the next pass.

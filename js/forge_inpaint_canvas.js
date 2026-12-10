@@ -255,6 +255,17 @@ function canvasTargets(exceptNode) {
     return [...liveEditors].filter((ed) => ed.node !== exceptNode && app.graph?.getNodeById?.(ed.node.id) === ed.node);
 }
 
+// The node an input is connected to (same graph), or null. Not
+// node.getInputNode(): on a subgraph node the frontend overrides
+// getInputLink(i) to read the subgraph's *output* slot i, which throws for
+// inputs past the number of outputs.
+function inputOrigin(node, slot) {
+    const id = node.inputs?.[slot]?.link;
+    if (id == null) return null;
+    const link = node.graph?.getLink?.(id);
+    return link ? node.graph.getNodeById(link.origin_id) : null;
+}
+
 // Canvas nodes that feed (directly or through other nodes) into `node`.
 function upstreamEditors(node, targets) {
     const byNode = new Map(targets.map((ed) => [ed.node, ed]));
@@ -264,7 +275,7 @@ function upstreamEditors(node, targets) {
     while (queue.length) {
         const n = queue.shift();
         for (let i = 0; i < (n.inputs?.length || 0); i++) {
-            const up = n.getInputNode?.(i);
+            const up = inputOrigin(n, i);
             if (!up || seen.has(up)) continue;
             seen.add(up);
             if (byNode.has(up)) found.push(byNode.get(up));
