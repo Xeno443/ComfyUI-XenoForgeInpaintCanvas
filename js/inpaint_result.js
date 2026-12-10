@@ -175,6 +175,10 @@ class ResultView extends ImageArea {
 
     // ----- ImageArea hooks -----
 
+    // Copy button: the result image shown (not the original, not the preview).
+    copySource() { return this.results[this.index] ? this.imgResult : null; }
+    copyTitle() { return "Copy the result image to the clipboard (PNG)"; }
+
     contentSize() {
         if (this.previewing) return this.previewing;
         return this.natural && this.results[this.index] ? this.natural : null;

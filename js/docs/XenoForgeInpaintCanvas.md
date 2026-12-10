@@ -33,6 +33,7 @@ Shortcuts act while the pointer is over the canvas area.
 | Right drag | Pan |
 | **R** / Center | Re-center |
 | **F** / Maximize | Maximize to the browser window (**Esc** or **F** to leave) |
+| Copy | Copy the image (without the mask) to the clipboard as PNG |
 | **Ctrl+Z** / **Ctrl+Y** | Undo / redo (canvas only) |
 | **Ctrl+X** | Clear the mask |
 

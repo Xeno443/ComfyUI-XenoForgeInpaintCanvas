@@ -30,6 +30,7 @@ keeps image and mask (by file name) when it is saved and reopened.
 - **Undo / Redo** - undo for the canvas only (Ctrl+Z / Ctrl+Y); the number
   of steps is in the settings.
 - **Clear** - removes the whole mask (Ctrl+X).
+- **Copy** - copies the image (without the mask) to the clipboard as PNG.
 - **Center** - fits the image back into the view (R).
 - **Maximize** - shows the editor in the whole browser window (F, Esc to
   leave).
@@ -172,6 +173,7 @@ result.
   pointer, the result right of it; after a new result the divider starts at
   the left edge. Mouse wheel zooms, right-drag pans, R or double-click fits;
   the zoom is kept between runs of the same size.
+- **Copy** - copies the result shown to the clipboard as PNG.
 - **Center / Maximize** - as on the canvas (R, F, Esc).
 - **Bottom bar** - the result size; a red "Result not applied yet" until the
   result is sent back.

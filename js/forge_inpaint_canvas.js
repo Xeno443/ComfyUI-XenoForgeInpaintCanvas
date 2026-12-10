@@ -154,6 +154,7 @@ const ICONS = {
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
     center: '<circle cx="12" cy="12" r="10"/><path d="M22 12h-4"/><path d="M6 12H2"/><path d="M12 6V2"/><path d="M12 22v-4"/>',
     maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
 };
 
 // Panel button: icon + label; the label hides when the panel is narrow (CSS
@@ -514,6 +515,8 @@ class ImageArea {
     }
 
     // ----- hooks -----
+    copySource() { return null; } // loaded <img> the Copy button copies, or null
+    copyTitle() { return "Copy the image to the clipboard (PNG)"; }
     contentSize() { return null; } // { w, h } in image px, or null
     layers() { return []; } // elements placed in the content box
     afterLayout() {}
@@ -523,12 +526,13 @@ class ImageArea {
     // ----- DOM -----
 
     buildBottomBar(infoChildren) {
+        this.btnCopy = iconButton("copy", "Copy", this.copyTitle());
         this.btnCenter = iconButton("center", "Center", "Re-center (R). Mouse wheel = zoom, right-drag = pan");
         this.btnMax = iconButton("maximize", "Maximize", "Maximize to the browser window (F, Esc to leave)");
         this.status = el("span", { class: "fic-status" });
         return el("div", { class: "fic-bar fic-bottom" }, [
             el("div", { class: "fic-info" }, [...infoChildren, this.status]),
-            el("div", { class: "fic-group" }, [this.btnCenter, this.btnMax]),
+            el("div", { class: "fic-group" }, [this.btnCopy, this.btnCenter, this.btnMax]),
         ]);
     }
 
@@ -555,6 +559,7 @@ class ImageArea {
             this.btnMax.classList.toggle("fic-active", e.newState === "open");
             this.focusEl.focus({ preventScroll: true });
         });
+        this.btnCopy.addEventListener("click", () => this.copyImage());
         this.btnCenter.addEventListener("click", () => this.resetView());
         this.btnMax.addEventListener("click", () => this.toggleMaximize());
         new ResizeObserver(() => this.layout()).observe(stage);
@@ -578,6 +583,33 @@ class ImageArea {
         this.status.classList.toggle("fic-error", !!error);
         this.status.classList.toggle("fic-busy", !error && !!busy);
         if (error) console.error(TAG, text);
+    }
+
+    // Copy button: copySource() as PNG to the system clipboard. The blob is
+    // passed as a promise so write() runs within the click (browsers allow
+    // clipboard writes only during a user action).
+    copyImage() {
+        if (!window.ClipboardItem || !navigator.clipboard?.write) {
+            return this.flashStatus("Copy needs the browser clipboard (page on localhost or https)", true);
+        }
+        const img = this.copySource();
+        if (!img?.complete || !img.naturalWidth) return this.flashStatus("No image to copy", true);
+        const png = new Promise((resolve, reject) => {
+            const c = document.createElement("canvas");
+            c.width = img.naturalWidth;
+            c.height = img.naturalHeight;
+            c.getContext("2d").drawImage(img, 0, 0);
+            c.toBlob((b) => (b ? resolve(b) : reject(new Error("could not encode PNG"))), "image/png");
+        });
+        navigator.clipboard.write([new ClipboardItem({ "image/png": png })])
+            .then(() => this.flashStatus(`Image copied (${img.naturalWidth}×${img.naturalHeight})`))
+            .catch((err) => this.flashStatus(`Copy failed: ${err?.message || err}`, true));
+    }
+
+    // Status that clears itself after a few seconds (unless replaced).
+    flashStatus(text, error) {
+        this.setStatus(text, error);
+        setTimeout(() => { if (this.status.textContent === text) this.setStatus(""); }, error ? 5000 : 2500);
     }
 
     // ----- view -----
@@ -918,6 +950,9 @@ class CanvasEditor extends ImageArea {
     contentSize() {
         return this.hasImage() ? { w: this.mask.width, h: this.mask.height } : null;
     }
+
+    copySource() { return this.hasImage() ? this.image : null; }
+    copyTitle() { return "Copy the image to the clipboard (PNG, without the mask)"; }
 
     layers() {
         return [this.image, this.mask];
