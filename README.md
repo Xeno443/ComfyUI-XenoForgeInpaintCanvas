@@ -138,7 +138,9 @@ Mask → Prepare → VAE Encode / Set Latent Noise Mask → KSampler → VAE Dec
 - **Outputs** - `merge_data` (for Merge), `image` (the area at width x
   height, for VAE Encode), `mask` (for Set Latent Noise Mask).
 
-More: [help page](js/docs/XenoForgeInpaintPrepare.md).
+More: [help page](js/docs/XenoForgeInpaintPrepare.md). How blending, grey
+masks and Differential Diffusion work, in plain English:
+[docs/inpaint-masks-explained.md](docs/inpaint-masks-explained.md).
 
 ### Inpaint Merge
 
