@@ -66,6 +66,8 @@ bottom bar shows **Result not applied yet** until the result is sent.
 With a batch, the arrows at the bottom step through the images; the one shown
 is sent.
 
+**Clear result** in the node's right-click menu empties the view.
+
 ## Saving
 
 The node saves nothing permanently (like Preview Image). To keep every

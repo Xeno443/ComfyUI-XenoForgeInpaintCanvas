@@ -19,7 +19,7 @@
 
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
-import { el, addSendButton, ImageArea, upstreamCanvasImage } from "./forge_inpaint_canvas.js";
+import { el, addSendButton, ImageArea, upstreamCanvasImage, setSendPending } from "./forge_inpaint_canvas.js";
 
 const NODE_CLASS = "XenoForgeInpaintResult";
 const WIDGET_TYPE = "XENOFORGE_INPAINT_RESULT";
@@ -514,6 +514,28 @@ app.registerExtension({
             onExecuted?.apply(this, arguments);
             views.get(this)?.setOutputs(message);
         };
+    },
+
+    // Node menu "Clear result": back to the empty node. Also drops the
+    // node's entry in ComfyUI's output store, so a tab switch does not bring
+    // the result back.
+    getNodeMenuItems(node) {
+        const view = views.get(node);
+        if (!view) return [];
+        return [{
+            content: "Clear result",
+            disabled: !view.results?.length,
+            callback: () => {
+                try {
+                    if (app.nodeOutputs) delete app.nodeOutputs[String(node.id)];
+                } catch {
+                    // read-only store: the view is still cleared
+                }
+                view.setOutputs(null);
+                setSendPending(node, false);
+                node.setDirtyCanvas?.(true, true);
+            },
+        }];
     },
 
     // Outputs restored without a run (workflow load, tab switch).

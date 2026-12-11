@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-xenoforge-inpaint-canvas"
 description = "A Forge-style inpaint canvas inside a node: paint the mask right in the workflow, paint-bucket fill, one-click send-to from any image node, and character / background auto-masking."
-version = "0.5.1"
+version = "0.6.0"
 license = { file = "LICENSE" }
 dependencies = []
 

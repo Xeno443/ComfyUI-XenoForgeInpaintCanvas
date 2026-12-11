@@ -98,7 +98,7 @@ function morph(mask, w, h, r, isMax) {
     return out;
 }
 
-// Binary result (the node's `mask` output is binary anyway; `mask_soft` then
+// Binary result (the node's `hard_mask` output is binary anyway; `soft_mask` then
 // equals it for auto-masked areas).
 function processMask(raw, w, h, p) {
     const n = w * h;

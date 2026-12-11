@@ -10,6 +10,7 @@ from .inpaint_merge import XenoForgeInpaintPrepare, XenoForgeInpaintMerge
 from .result_node import XenoForgeInpaintResult
 from .inpaint_steps import XenoForgeInpaintSteps
 from .automask import routes as _automask_routes  # noqa: F401  (registers the server routes)
+from . import cleanup as _cleanup_route  # noqa: F401  (registers the cleanup route)
 
 WEB_DIRECTORY = "./js"
 

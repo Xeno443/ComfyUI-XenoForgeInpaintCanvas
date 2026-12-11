@@ -119,7 +119,7 @@ class XenoForgeInpaintSizeFromMask(io.ComfyNode):
                 ),
                 # Hidden; the frontend sends the "Abort on empty mask" setting
                 # here (fallback for masks that don't come from the canvas).
-                io.Boolean.Input("require_mask", default=True, socketless=True, extra_dict={"hidden": True}),
+                io.Boolean.Input("require_mask", default=True, optional=True, socketless=True, extra_dict={"hidden": True}),
             ],
             outputs=[
                 io.Int.Output("width", display_name="width"),

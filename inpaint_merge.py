@@ -6,13 +6,22 @@ height), but works on its own: without context_mask the area is the mask's
 bounding box (plus the soft edge), shaped to width / height.
 
 Prepare:
-1. The mask is made hard (> 0.5) and turned into two masks by blend_mode:
-   - outside:  sampled = mask grown by blend_pixels (hard); the soft edge
-     runs from the mask's edge outwards, so the masked area is fully replaced.
-   - centered: sampled = the mask itself (hard); the soft edge runs across
-     the mask's edge, half inside, half outside.
-   - inside:   sampled = the mask itself (hard); the soft edge runs from the
+1. The mask is used as given, grey included (e.g. strokes painted below
+   100 % brush opacity = "change this a bit"; with Differential Diffusion
+   grey acts as a per-pixel denoise strength). Only values below MASK_FLOOR
+   are dropped (faint noise from segmentation masks would otherwise widen
+   the area). A hard mask gives the same result as before. Two masks are
+   made from it: the sampled mask keeps the grey; the blend mask (Merge's
+   paste-back) by default treats every painted pixel as 1, so grey counts
+   only once, in the sampler (setting "Grey paste-back", hidden input
+   grey_paste_back: "as_mask" keeps the grey there too). By blend_mode:
+   - outside:  sampled = mask grown by blend_pixels; the soft edge runs
+     from the mask's edge outwards, so the masked area is fully replaced.
+   - centered: sampled = the mask itself; the soft edge runs across the
+     mask's edge, half inside, half outside.
+   - inside:   sampled = the mask itself; the soft edge runs from the
      mask's edge inwards, nothing outside the mask is mixed.
+   Grow / shrink are max / min filters, so grey areas keep their value.
    The soft edge is a Gaussian with sigma = blend_pixels / 4 (16 = the
    strength of webui's mask blur 4).
 2. Area = everything sampled or blended, plus context_mask's outline.
@@ -43,6 +52,8 @@ from .inpaint_size import _bbox
 UPSCALE_METHODS = ["lanczos"]
 BLEND_MODES = ["outside", "centered", "inside"]
 MAX_SIZE = 16384  # nodes.MAX_RESOLUTION
+MASK_FLOOR = 0.02  # mask values below this count as 0 (canvas strokes are >= 5 %)
+GREY_PASTE_BACK = ["full", "as_mask"]  # see blend_masks
 
 MergeData = io.Custom("XENOFORGE_MERGE")
 
@@ -90,30 +101,36 @@ def _place(start, size, new_size, limit):
     return -((new_size - limit) // 2)
 
 
-def blend_masks(mask, blend_mode, blend_pixels):
-    """-> (sampled mask, soft blend mask), both [B, H, W]."""
-    hard = (mask > 0.5).float()
+def blend_masks(mask, blend_mode, blend_pixels, grey_paste_back="full"):
+    """-> (sampled mask, soft blend mask), both [B, H, W]. Grey in the mask is
+    kept in the sampled mask (see the module docstring). The blend mask is
+    built from p: with grey_paste_back "full" every painted pixel counts as 1
+    (grey only steers the sampler), with "as_mask" p is the grey mask itself.
+    For a hard mask both give the same result."""
+    m = mask.clamp(0.0, 1.0)
+    m = torch.where(m < MASK_FLOOR, torch.zeros_like(m), m)
+    p = (m > 0).to(m.dtype) if grey_paste_back == "full" else m
     if blend_pixels <= 0:
-        return hard, hard
+        return m, p
     sigma = blend_pixels / 4
     if blend_mode == "centered":
-        return hard, _blur(hard, sigma)
+        return m, _blur(p, sigma)
     if blend_mode == "inside":
         # Mirror of outside: Gaussian centred blend_pixels / 2 inside the
         # edge, fading from 0 at the mask's edge to 1 further in; nothing
         # outside the mask is mixed.
-        shrunk = 1.0 - _dilate(1.0 - hard, round(blend_pixels / 2))
-        blend = torch.minimum(_blur(shrunk, sigma), hard)
-        return hard, blend
+        shrunk = 1.0 - _dilate(1.0 - p, round(blend_pixels / 2))
+        blend = torch.minimum(_blur(shrunk, sigma), p)
+        return m, blend
     # outside: Gaussian centred blend_pixels / 2 outside the edge, so it fades
     # from 1 at the mask's edge to 0 at the sampled area's edge.
-    sampled = _dilate(hard, blend_pixels)
-    blend = _blur(_dilate(hard, round(blend_pixels / 2)), sigma)
-    blend = torch.maximum(torch.minimum(blend, sampled), hard)
+    sampled = _dilate(m, blend_pixels)
+    blend = _blur(_dilate(p, round(blend_pixels / 2)), sigma)
+    blend = torch.maximum(torch.minimum(blend, _dilate(p, blend_pixels)), p)
     return sampled, blend
 
 
-def prepare(image, mask, context_mask, width, height, upscale_method, blend_mode, blend_pixels):
+def prepare(image, mask, context_mask, width, height, upscale_method, blend_mode, blend_pixels, grey_paste_back="full"):
     """-> (merge data, cropped image, cropped sampled mask)."""
     image = image.cpu().float()
     img_h, img_w = image.shape[1:3]
@@ -122,7 +139,7 @@ def prepare(image, mask, context_mask, width, height, upscale_method, blend_mode
         mask = mask[None]
     mask = _resize_mask(mask, img_w, img_h)
 
-    sampled, blend = blend_masks(mask, blend_mode, blend_pixels)
+    sampled, blend = blend_masks(mask, blend_mode, blend_pixels, grey_paste_back)
 
     area = torch.maximum(sampled, (blend > 0.004).float())
     if context_mask is not None:
@@ -225,7 +242,7 @@ class XenoForgeInpaintPrepare(io.ComfyNode):
             ),
             inputs=[
                 io.Image.Input("image"),
-                io.Mask.Input("mask", tooltip="What is inpainted"),
+                io.Mask.Input("mask", tooltip="What is inpainted. Grey is kept (e.g. the canvas' soft_mask): grey = change this a bit; with Differential Diffusion on the model it acts as a per-pixel denoise strength"),
                 io.Mask.Input(
                     "context_mask", optional=True,
                     tooltip="Area to include at least (only its outline counts), e.g. from Inpaint Size from Mask. Without it: the mask's outline plus the soft edge",
@@ -242,6 +259,8 @@ class XenoForgeInpaintPrepare(io.ComfyNode):
                     ),
                 ),
                 io.Int.Input("blend_pixels", default=16, min=0, max=256, step=2, tooltip="Width of the soft edge in pixels. 0 = hard edge"),
+                # Hidden; the frontend sends the "Grey paste-back" setting here.
+                io.Combo.Input("grey_paste_back", options=GREY_PASTE_BACK, default="full", optional=True, socketless=True, extra_dict={"hidden": True}),
             ],
             outputs=[
                 MergeData.Output("merge_data", display_name="merge_data", tooltip="For Inpaint Merge"),
@@ -251,8 +270,8 @@ class XenoForgeInpaintPrepare(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, image, mask, width, height, upscale_method, blend_mode, blend_pixels, context_mask=None) -> io.NodeOutput:
-        data, out_image, out_mask = prepare(image, mask, context_mask, width, height, upscale_method, blend_mode, blend_pixels)
+    def execute(cls, image, mask, width, height, upscale_method, blend_mode, blend_pixels, context_mask=None, grey_paste_back="full") -> io.NodeOutput:
+        data, out_image, out_mask = prepare(image, mask, context_mask, width, height, upscale_method, blend_mode, blend_pixels, grey_paste_back)
         # Own ui key: the frontend ignores it; Inpaint Result reads it.
         return io.NodeOutput(data, out_image, out_mask, ui={"xf_area": [area_preview_info(data)]})
 

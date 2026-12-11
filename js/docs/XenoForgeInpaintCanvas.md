@@ -1,13 +1,15 @@
 # XenoForge Inpaint Canvas
 
 A Forge-style inpaint canvas inside the node: load an image, paint the mask,
-and wire `image` and `mask` into your inpaint setup.
+and wire `image` and `hard_mask` (or `soft_mask`) into your inpaint setup.
 
 ## Outputs
 
 - `image` - the loaded image.
-- `mask` - binary: painted coverage of 50 % or more.
-- `mask_soft` - as painted, with grey values: strokes painted below 100 %
+- `hard_mask` - every painted pixel fully masked, whatever its brush
+  opacity. *Settings > XenoForge Inpaint Canvas > Hard mask* can leave out
+  faint strokes (e.g. 50 = as Forge: below 50 % opacity left out; default 0).
+- `soft_mask` - as painted, with grey values: strokes painted below 100 %
   brush opacity give a partial mask.
 
 ## Getting an image in
@@ -17,6 +19,8 @@ and wire `image` and `mask` into your inpaint setup.
 - **Send to Inpaint Canvas** on Preview Image / Save Image / Inpaint Result,
   or in the right-click menu of any node showing an image.
 - An image of the same size keeps the mask (as Forge); another size clears it.
+- **Clear image** in the node's right-click menu (title bar or grey area)
+  empties the node - image and mask - e.g. before sharing a workflow.
 
 ## Painting
 
@@ -28,7 +32,7 @@ Shortcuts act while the pointer is over the canvas area.
 | Shift held / **E** | Erase (temporary / toggle) |
 | **W** + wheel | Brush size |
 | **A** + wheel | Brush opacity (5-100 %; one stroke does not build up on itself, the eraser always erases fully) |
-| **Ctrl + click** | Fill the connected unpainted area (bounded by your strokes) |
+| **Ctrl + click** | Fill the connected unpainted area (bounded by your strokes), at the brush opacity |
 | **Ctrl + Shift + click** | Erase the connected painted area |
 | Wheel | Zoom at the pointer |
 | Right drag | Pan |
@@ -49,8 +53,9 @@ masked areas, in image pixels.
 ## Empty mask
 
 With *Settings > XenoForge Inpaint Canvas > Abort when the mask is empty* on
-(default), queueing with an empty mask stops before anything runs, with a
-message. Turn it off to pass an empty mask on.
+(default), queueing with an empty mask (nothing painted at all) stops before
+anything runs, with a message. Any stroke counts as painted, however faint.
+Turn it off to pass an empty mask on.
 
 ## Typical inpaint chain
 

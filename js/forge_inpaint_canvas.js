@@ -21,6 +21,7 @@ const NODE_CLASS = "XenoForgeInpaintCanvas";
 const editorClasses = new Map();
 const WIDGET_TYPE = "FORGE_INPAINT_CANVAS";
 const SUBFOLDER = "xenoforge-inpaint-canvas";
+const API_BASE = "/xenoforge-inpaint-canvas"; // this pack's server routes
 const DEFAULT_UNDO_STEPS = 16;
 const MAX_UNDO_STEPS = 50;
 // Keyboard focus target of the image area.
@@ -41,6 +42,9 @@ const SETTING_STYLE = "XenoForgeInpaintCanvas.MaskStyle";
 const SETTING_UNDO = "XenoForgeInpaintCanvas.UndoSteps";
 const SETTING_SEND_BUTTON = "XenoForgeInpaintCanvas.SendButton";
 const SETTING_REQUIRE_MASK = "XenoForgeInpaintCanvas.RequireMask";
+const SETTING_HARD_MASK_DROP = "XenoForgeInpaintCanvas.HardMaskDrop";
+const SETTING_GREY_PASTE_BACK = "XenoForgeInpaintCanvas.GreyPasteBack";
+const PREPARE_NODE_CLASS = "XenoForgeInpaintPrepare";
 const SEND_LABEL = "Send to Inpaint Canvas";
 // After a run, until the result is sent back (button or node menu).
 const SEND_PENDING_LABEL = `⚠ ${SEND_LABEL}`;
@@ -401,6 +405,97 @@ function shortcutSettings() {
         defaultValue: false,
     });
     return settings;
+}
+
+// ---------- cleanup (Settings > XenoForge Inpaint Canvas > Canvas files) ----------
+// Deletes the canvas' own old uploads in input/xenoforge-inpaint-canvas/
+// (server route in cleanup.py). Files the open workflows use are kept.
+
+const SETTING_CLEANUP_DAYS = "XenoForgeInpaintCanvas.CleanupDays";
+const SETTING_CLEANUP_RUN = "XenoForgeInpaintCanvas.CleanupRun";
+const OWN_FILE_IN_JSON = /xenoforge-inpaint-canvas\/((?:image|mask)-\d+(?: \(\d+\))?\.png)/g;
+
+// File names (no folder) of canvas files the open workflows refer to: the
+// current graph (subgraphs included), every open workflow tab the frontend
+// exposes, and the unsaved canvas states kept for undo / tab switches.
+function filesInUse() {
+    const keep = new Set();
+    const scan = (value) => {
+        if (!value) return;
+        const text = typeof value === "string" ? value : JSON.stringify(value);
+        for (const m of text.matchAll(OWN_FILE_IN_JSON)) keep.add(m[1]);
+    };
+    try { scan(app.graph?.serialize?.()); } catch { /* keep going */ }
+    try {
+        for (const w of app.extensionManager?.workflow?.openWorkflows ?? []) {
+            scan(w?.activeState ?? w?.changeTracker?.activeState);
+        }
+    } catch { /* not exposed by this frontend */ }
+    for (const s of sessionStates.values()) scan(s.maskRef);
+    for (const ed of liveEditors) { scan(ed.imageRef); scan(ed.maskRef); }
+    return [...keep];
+}
+
+async function cleanupRequest(dryRun) {
+    const days = Number(getSetting(SETTING_CLEANUP_DAYS, 7)) || 7;
+    const res = await api.fetchApi(`${API_BASE}/cleanup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ days, keep: filesInUse(), dry_run: dryRun }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+    return { ...data, days };
+}
+
+function cleanupSettings() {
+    return [
+        {
+            id: SETTING_CLEANUP_DAYS,
+            category: ["XenoForge Inpaint Canvas", "Canvas files", "Age"],
+            name: "Clean up: canvas files older than (days)",
+            tooltip: "Every loaded image and every changed mask is saved as a PNG in input/xenoforge-inpaint-canvas/. \"Clean up now\" deletes the ones older than this. Files used by the open workflows are kept.",
+            type: "number",
+            attrs: { min: 1, max: 3650, step: 1 },
+            defaultValue: 7,
+        },
+        {
+            id: SETTING_CLEANUP_RUN,
+            category: ["XenoForge Inpaint Canvas", "Canvas files", "~Run"],
+            name: "Delete old canvas files",
+            type: () => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.textContent = "Clean up now…";
+                b.className = "p-button p-component p-button-secondary p-button-sm";
+                b.addEventListener("click", async () => {
+                    b.disabled = true;
+                    try {
+                        const probe = await cleanupRequest(true);
+                        if (!probe.count) {
+                            toast("info", `No canvas files older than ${probe.days} days.`);
+                            return;
+                        }
+                        const mb = (probe.bytes / 1048576).toFixed(1);
+                        const ok = window.confirm(
+                            `Delete ${probe.count} canvas files older than ${probe.days} days (${mb} MB) from input/xenoforge-inpaint-canvas/?\n\n`
+                            + "Files used by the open workflows are kept. Other saved workflows that use the deleted files open without their image / mask.",
+                        );
+                        if (!ok) return;
+                        const done = await cleanupRequest(false);
+                        toast(done.deleted === done.count ? "success" : "warn",
+                            `Deleted ${done.deleted} of ${done.count} canvas files.`);
+                    } catch (err) {
+                        toast("error", `Clean up failed: ${err.message}`);
+                    } finally {
+                        b.disabled = false;
+                    }
+                });
+                return b;
+            },
+            defaultValue: false,
+        },
+    ];
 }
 
 // Send button on Preview / Save Image: the single upstream canvas (or the only
@@ -829,7 +924,7 @@ class CanvasEditor extends ImageArea {
         this.history = [];
         this.historyIndex = -1;
         this.brushSize = 40;
-        this.brushOpacity = 1; // 0.05 - 1; the mask alpha a stroke paints (mask_soft)
+        this.brushOpacity = 1; // 0.05 - 1; the mask alpha a stroke paints (soft_mask)
         this.erase = false;
         this.heldW = false;
         this.heldA = false;
@@ -1068,7 +1163,7 @@ class CanvasEditor extends ImageArea {
         const key = (a) => shortcutKey(a).toUpperCase();
         this.btnEraser.title = `Eraser (${key("eraser")} toggles, hold Shift for a temporary eraser)`;
         this.size.title = `Brush size (${key("brushSize")} + mouse wheel)`;
-        this.opacity.title = `Brush opacity: how strongly a stroke masks, for the mask_soft output (${key("brushOpacity")} + mouse wheel). One stroke does not build up on itself; the eraser always erases fully`;
+        this.opacity.title = `Brush opacity: how strongly a stroke masks, for the soft_mask output (${key("brushOpacity")} + mouse wheel). One stroke does not build up on itself; the eraser always erases fully`;
         this.btnUndo.title = `Undo (Ctrl+${key("undo")})`;
         this.btnRedo.title = `Redo (Ctrl+${key("redo")})`;
         this.btnClear.title = `Clear the mask (Ctrl+${key("clear")})`;
@@ -1278,24 +1373,39 @@ class CanvasEditor extends ImageArea {
         for (let i = 0, j = 3; i < alpha.length; i++, j += 4) alpha[i] = rgba[j];
         const region = floodRegion(alpha, w, h, x, y, erase);
         if (!region) return; // fill on a painted pixel / erase on an empty one
-        const m = regionCanvas(growRegion(region, w, h, FILL_GROW), w, h);
+        const grown = growRegion(region, w, h, FILL_GROW);
         const ctx = this.ctx;
-        ctx.save();
-        ctx.globalCompositeOperation = "destination-out"; // clear first, as strokes do
-        ctx.drawImage(m, 0, 0);
-        if (!erase) {
+        if (erase) {
+            ctx.save();
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.drawImage(regionCanvas(grown, w, h), 0, 0);
+            ctx.restore();
+        } else {
+            // Fill at the brush opacity: the unpainted area itself gets the
+            // opacity; the FILL_GROW seam into the strokes' edges only goes
+            // up to it (max), so a faint fill never cuts into a stronger
+            // stroke. At 100 % this is the plain full fill.
+            const target = Math.round(this.brushOpacity * 255);
             const f = document.createElement("canvas");
             f.width = w;
             f.height = h;
             const fctx = f.getContext("2d");
             fctx.fillStyle = overlayFill(fctx);
             fctx.fillRect(0, 0, w, h);
-            fctx.globalCompositeOperation = "destination-in";
-            fctx.drawImage(m, 0, 0);
-            ctx.globalCompositeOperation = "source-over";
-            ctx.drawImage(f, 0, 0);
+            const color = fctx.getImageData(0, 0, w, h).data;
+            const img = ctx.getImageData(0, 0, w, h);
+            const d = img.data;
+            for (let i = 0, j = 0; i < grown.length; i++, j += 4) {
+                if (!grown[i]) continue;
+                const a = region[i] ? target : Math.max(d[j + 3], target);
+                if (a === d[j + 3]) continue;
+                d[j] = color[j];
+                d[j + 1] = color[j + 1];
+                d[j + 2] = color[j + 2];
+                d[j + 3] = a;
+            }
+            ctx.putImageData(img, 0, 0);
         }
-        ctx.restore();
         this.pushHistory();
         this.maskDirty = true;
     }
@@ -1320,6 +1430,32 @@ class CanvasEditor extends ImageArea {
 
     applyOpacity() {
         this.mask.style.opacity = String(overlay.opacity);
+    }
+
+    // Node menu "Clear image": back to the empty node (no image, no mask),
+    // e.g. before saving a workflow to share. No canvas undo step (the canvas
+    // undo covers the mask only); ComfyUI's workflow undo restores the image.
+    clearImage() {
+        this.uploadToken++; // a running upload must not set its ref afterwards
+        this.imageUpload = null;
+        if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+        this.objectUrl = null;
+        this.image.removeAttribute("src");
+        this.hint.style.display = "";
+        this.mask.width = 1;
+        this.mask.height = 1;
+        this.ctx = this.mask.getContext("2d", { willReadFrequently: true });
+        this.maskRef = "";
+        this.maskDirty = false;
+        this.history = [];
+        this.historyIndex = -1;
+        this.updateButtons();
+        this.imageRef = "";
+        if (this.imageWidget) this.imageWidget.value = "";
+        this.setStatus("");
+        this.resetView();
+        this.node.setDirtyCanvas?.(true, true);
+        app.graph?.setDirtyCanvas?.(true, true);
     }
 
     clear() {
@@ -1404,13 +1540,13 @@ class CanvasEditor extends ImageArea {
         this.saveSession(); // runs after every history change
     }
 
-    // Same rule as the Python check (canvas_node.mask_file_empty): no pixel
-    // with alpha >= 128, i.e. the binary mask output would be empty. Unknown
-    // (no image / no history yet) counts as not empty: Python decides.
+    // Same rule as the Python check (canvas_node.mask_file_empty): no painted
+    // pixel at all (alpha 0 everywhere); faint strokes count.
+    // Unknown (no image / no history yet) counts as not empty: Python decides.
     maskEmpty() {
         const alpha = this.history?.[this.historyIndex];
         if (!alpha || !this.hasImage()) return false;
-        for (let i = 0; i < alpha.length; i++) if (alpha[i] >= 128) return false;
+        for (let i = 0; i < alpha.length; i++) if (alpha[i] > 0) return false;
         return true;
     }
 
@@ -1663,6 +1799,28 @@ app.registerExtension({
             type: "boolean",
             defaultValue: true,
         },
+        {
+            id: SETTING_HARD_MASK_DROP,
+            category: ["XenoForge Inpaint Canvas", "Generation", "Hard mask"],
+            name: "Hard mask (hard_mask output): leave out strokes below (%)",
+            tooltip: "The canvas' hard_mask output: painted pixels are fully masked. 0 = every stroke counts, whatever its brush opacity. 50 = as Forge: strokes below 50 % are left out. soft_mask always keeps the painted grey values.",
+            type: "slider",
+            attrs: { min: 0, max: 100, step: 5 },
+            defaultValue: 0,
+        },
+        {
+            id: SETTING_GREY_PASTE_BACK,
+            category: ["XenoForge Inpaint Canvas", "Generation", "Grey paste-back"],
+            name: "Inpaint Prepare: paste grey mask areas back",
+            tooltip: "Fully = grey (e.g. soft_mask strokes below 100 %) only steers the sampler (with Differential Diffusion: how much may change); Merge then pastes the whole painted area back, with the soft edge. As painted = Merge pastes grey areas back only partly, so grey counts twice. Hard masks give the same result either way.",
+            type: "combo",
+            options: [
+                { text: "Fully (recommended)", value: "full" },
+                { text: "As painted", value: "as_mask" },
+            ],
+            defaultValue: "full",
+        },
+        ...cleanupSettings(),
         ...shortcutSettings(),
     ],
 
@@ -1683,14 +1841,18 @@ app.registerExtension({
 
     // Right-click menu of any node showing an image: "Send to Inpaint Canvas"
     // (submenu when there are several canvas nodes).
+    // Canvas nodes also get "Clear image".
     getNodeMenuItems(node) {
+        const items = [];
+        const editor = editors.get(node);
+        if (editor) items.push({ content: "Clear image", disabled: !editor.hasImage(), callback: () => editor.clearImage() });
         const ref = nodeImageRef(node);
-        if (!ref) return [];
+        if (!ref) return items;
         const { direct, ordered } = resolveTargets(node);
-        if (!ordered.length) return [];
-        if (direct) return [{ content: SEND_LABEL, callback: () => sendTo(direct, ref, node) }];
+        if (!ordered.length) return items;
+        if (direct) return [...items, { content: SEND_LABEL, callback: () => sendTo(direct, ref, node) }];
         const labels = editorLabels(ordered);
-        return [{
+        return [...items, {
             content: SEND_LABEL,
             has_submenu: true,
             submenu: { options: ordered.map((ed, i) => ({ content: labels[i], callback: () => sendTo(ed, ref, node) })) },
@@ -1727,6 +1889,10 @@ app.registerExtension({
     },
 
     nodeCreated(node) {
+        if (node.constructor.comfyClass === PREPARE_NODE_CLASS) {
+            bindGreyPasteBackWidget(node);
+            return;
+        }
         if (SEND_BUTTON_NODES.has(node.constructor.comfyClass)) {
             addSendButton(node);
             return;
@@ -1743,6 +1909,7 @@ app.registerExtension({
             editor.imageWidget = imageWidget;
         }
         bindRequireMaskWidget(node);
+        bindHardMaskWidget(node);
         const onConfigure = node.onConfigure;
         node.onConfigure = function (...args) {
             const r = onConfigure?.apply(this, args);
@@ -1776,6 +1943,27 @@ function bindRequireMaskWidget(node) {
     };
 }
 
+// Hidden "hard_mask_drop" input (canvas nodes): its prompt value is the
+// "Hard mask" setting at queue time, like require_mask above.
+function bindHardMaskWidget(node) {
+    const w = node.widgets?.find((x) => x.name === "hard_mask_drop");
+    if (!w) return;
+    w.hidden = true;
+    w.serializeValue = () => {
+        const v = Number(getSetting(SETTING_HARD_MASK_DROP, 0));
+        return Number.isFinite(v) ? Math.min(Math.max(Math.round(v), 0), 100) : 0;
+    };
+}
+
+// Hidden "grey_paste_back" input (Inpaint Prepare): its prompt value is the
+// "Grey paste-back" setting at queue time.
+function bindGreyPasteBackWidget(node) {
+    const w = node.widgets?.find((x) => x.name === "grey_paste_back");
+    if (!w) return;
+    w.hidden = true;
+    w.serializeValue = () => (getSetting(SETTING_GREY_PASTE_BACK, "full") === "as_mask" ? "as_mask" : "full");
+}
+
 // ---------- for variants (automask.js) ----------
 
 editorClasses.set(NODE_CLASS, CanvasEditor);
@@ -1784,4 +1972,4 @@ export function registerEditorClass(nodeClass, EditorClass) {
     editorClasses.set(nodeClass, EditorClass);
 }
 
-export { CanvasEditor, ImageArea, el, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton, bindRequireMaskWidget, upstreamCanvasImage };
+export { CanvasEditor, ImageArea, el, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton, bindRequireMaskWidget, upstreamCanvasImage, setSendPending };

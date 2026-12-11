@@ -8,7 +8,7 @@ the original - pixels outside the area stay exactly as they were.
 
 | Input | Usually from |
 |---|---|
-| `image`, `mask` | the canvas node |
+| `image`, `mask` | the canvas node (`image`, `hard_mask` or `soft_mask`) |
 | `context_mask`, `width`, `height` | Inpaint Size from Mask |
 
 | Output | Connect to |
@@ -16,6 +16,21 @@ the original - pixels outside the area stay exactly as they were.
 | `merge_data` | Inpaint Merge `merge_data` |
 | `image` | VAE Encode |
 | `mask` | Set Latent Noise Mask |
+
+## Grey masks
+
+The mask is used as given, grey included - for example the canvas node's
+`soft_mask` with strokes painted below 100 % brush opacity. Grey means
+"change this a bit": it reaches the sampler through `mask`. With a
+**Differential Diffusion** node on the model, grey acts as a per-pixel
+denoise strength (cleaner than the sampler's normal mixing). Values below
+2 % are ignored.
+
+Merge then pastes the whole painted area back fully (with the soft edge),
+so the grey counts once - in the sampler. *Settings > XenoForge Inpaint
+Canvas > Grey paste-back > As painted* pastes grey areas back only partly
+instead (grey then counts twice). A hard mask gives the same result either
+way.
 
 ## Settings
 

@@ -202,7 +202,7 @@ before it, during sampling - and what grey in the mask means there.
 ### 9.1 Grey = "change this a bit"
 
 A mask can have grey, not only black and white: 30 % = change a little,
-80 % = change a lot. Grey comes from the canvas opacity slider (`mask_soft`),
+80 % = change a lot. Grey comes from the canvas opacity slider (`soft_mask`),
 from a blurred edge, or from soft auto-mask outputs.
 
 The mask is used twice, at two different moments:
@@ -338,12 +338,11 @@ Why it's needed: VAE Decode isn't perfect (colours shift slightly, detail
 softens), so the real original pixels go back outside the mask; the soft
 edge hides the seam; and the area has to be scaled back.
 
-**Grey counts twice**: a 30 % area is pasted at 30 % too.
-
-- Without DD: the sampler already pulled it 70 % back, then Merge shows only
-  30 % of that - weak twice over.
-- With DD: a cleanly drawn but lightly changed version, then shown at
-  30 % - subtler than the grey value alone suggests.
+**Grey in the paste-back**: if the stitcher pasted a 30 % area back at
+only 30 %, the grey would count twice - the sampler already made only a
+light change there, and the paste-back would hide most of it again. Ours
+therefore pastes every painted pixel back fully by default and leaves the
+grey to the sampler (section 10; Crop-and-Stitch pastes with the grey).
 
 ### 9.8 Forge's "Soft inpainting", for comparison
 
@@ -361,8 +360,150 @@ edge.
 
 ### 9.9 In one line
 
-Opacity paints how much to change; Prepare passes it through; DD makes the
-sampler respect it cleanly; Merge pastes the result back with a soft edge.
+Opacity paints how much to change; Prepare passes it to the sampler; DD
+makes the sampler respect it cleanly; Merge pastes the result back fully,
+with a soft edge.
 
-Note: Inpaint Prepare keeps grey from version 0.5.2 on; older versions cut
+Note: Inpaint Prepare keeps grey from version 0.6.0 on; older versions cut
 the mask at 50 % (below = nothing, above = fully masked).
+
+## 10. Prepare and Merge, case by case
+
+What our two nodes do with the mask, for the four combinations. The canvas
+node has two mask outputs: `hard_mask` (every painted pixel = 100 %) and
+`soft_mask` (as painted, grey included).
+
+What Prepare and Merge always do, whatever the mask:
+
+- **Prepare** cuts a box around the mask out of the image (plus padding)
+  and scales it to the sampling size. From your mask it makes **two
+  masks** (explained in 10.1):
+  - the **sampling mask** - where the sampler may draw. Goes out of the
+    `mask` output to Set Latent Noise Mask. (The cut-out picture goes out
+    of `image` to VAE Encode; the two meet at Set Latent Noise Mask and
+    travel on together to the KSampler.)
+  - the **blend mask** - how strongly Merge pastes the result back, with a
+    soft edge. Travels inside `merge_data`, together with where the box was.
+- **Merge** takes the finished picture, scales it back to the box and
+  pastes it into the original through the blend mask. Outside the box,
+  nothing is touched.
+
+### 10.1 Hard mask, no DD - the normal case
+
+- Prepare: the mask is black and white. The sampling mask is black and
+  white too; the blend mask gets a soft edge.
+- Sampler (sampling mask): white = redraw freely (as far as denoise
+  allows), black = keep the original.
+- Merge (blend mask): white = new picture, black = original, soft fade at
+  the edge.
+
+Where the soft fade comes from: Prepare makes **two masks** out of the one
+you painted.
+
+1. **The sampling mask** - hard, like your mask. It goes out of Prepare's
+   `mask` output to Set Latent Noise Mask and tells the sampler where it
+   may draw. (With `blend_mode` outside it is grown by `blend_pixels`, so
+   the model also draws the strip that is faded in later.)
+2. **The blend mask** - a copy with its edge blurred by `blend_pixels`
+   (`blend_mode` decides whether the blur sits outside the painted edge,
+   centred on it, or inside it - see section 7). It has no output of its
+   own: it travels inside `merge_data` to Merge, which uses it to paste the
+   picture back.
+
+So the edge is hard while drawing and soft only when pasting back - that's
+what hides the seam between new and original pixels (sections 2-3).
+
+The classic "Only masked" inpaint, exactly like Forge.
+
+**The pictures in this section** are sketches, not real renders: a blue
+cloth with a plain red ball in each masked area. At normal inpaint denoise
+the AI keeps the object and adds **detail** - here shading, highlight,
+seams and a woven texture on the cloth. More detail = more change. The
+weave also makes the blend mask visible in the final picture: where it
+fades, the blend mask fades.
+
+![Hard mask: both areas 100 %](images/merge_hard.png)
+
+Both areas fully detailed; the weave fades out only at the soft edge.
+
+### 10.2 Hard mask, with DD
+
+The same as 10.1. DD only does something with grey, and a hard mask has
+none. Harmless to leave DD in the workflow.
+
+### 10.3 Soft mask - what changes
+
+With `soft_mask` the painted areas can be grey. Prepare then makes the two
+masks differently:
+
+- **Sampling mask: keeps the grey.** That's where it matters - it decides
+  how much the sampler may change each spot.
+- **Blend mask: every painted pixel counts as 100 %**, with the usual soft
+  outer edge - exactly as for a hard mask. Merge pastes the whole painted
+  area back fully.
+
+So the grey counts **once**, in the sampler. Whatever the sampler made of
+a grey spot - a little change or a lot - lands in the picture as made.
+
+### 10.4 Soft mask, no DD
+
+![Soft mask, no DD](images/merge_soft_nodd.png)
+
+- Sampler (sampling mask, right area 50 %): every step is 50 % model + 50 %
+  original. The model draws, gets pulled half back, again and again. The
+  detail comes out weaker and muddy - a faint, washed-out mix of old and
+  new ("ghosting", see 9.4).
+- Merge (blend mask, 100 % inside): pastes that muddy version back fully.
+
+Works, but grey without DD is not clean. The lower the grey, the less
+changes at all: in a test at 20 % and denoise 0.5 the change was
+invisible.
+
+### 10.5 Soft mask, with DD - the intended use
+
+![Soft mask + DD](images/merge_soft_dd.png)
+
+- Sampler with DD (sampling mask, right area 50 %): that area stays
+  original for the first half of the steps, then the model may redraw it
+  freely for the second half. By then the picture is half finished, so it
+  changes only finer details - here soft shading and a faint weave, no
+  seams. No muddy mix.
+- Merge (blend mask, 100 % inside): pastes it back fully.
+
+Grey = **how much detail may change** in that spot (a local denoise
+strength, see 9.5-9.6). The left area gets the full treatment, the right
+one a lighter, clean one.
+
+### 10.6 Setting "As painted" - grey in both masks
+
+*Settings > XenoForge Inpaint Canvas > Grey paste-back > As painted* keeps
+the grey in the blend mask as well. Merge then pastes a 50 % area back at
+only 50 %:
+
+![Soft mask + DD, As painted](images/merge_soft_dd_as_painted.png)
+
+The sampler did its lighter detail pass - and Merge throws half of it away
+again: the right ball and weave end up flatter than the AI drew them. The
+grey counted twice.
+
+Measured on a real test image (20 % area, DD, denoise 0.5; average change
+on the 0-255 colour scale, largest in brackets):
+
+| Where | Average change |
+|---|---|
+| Sampler output, before Merge | 4.1 (139) |
+| Final, default (pasted fully) | 3.9 (114) |
+| Final, "As painted" | 1.0 (23) |
+
+That's why "Fully" is the default. "As painted" is only for the rare case
+that you want the new picture laid over the old one like a half-transparent
+layer.
+
+### 10.7 In one table
+
+| | Hard mask | Soft mask |
+|---|---|---|
+| **No DD** | normal inpaint | grey = weaker, muddy change |
+| **With DD** | normal inpaint (DD idle) | grey = lighter, clean detail pass |
+
+Hard masks give the same result with either paste-back setting.

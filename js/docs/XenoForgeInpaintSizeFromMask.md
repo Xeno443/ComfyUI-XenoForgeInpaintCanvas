@@ -24,7 +24,8 @@ a model-friendly size shaped like that crop, merge the result back.
 
 Inpaint Prepare gets two masks:
 
-- **`mask`** (from the canvas): what is inpainted and merged back.
+- **`mask`** (from the canvas' `hard_mask` or `soft_mask`): what is
+  inpainted and merged back.
 - **`context_mask`** (from this node): "include at least this area". Only
   its outline counts - it is a rectangle: the mask's bounding box plus
   `padding` px per side, kept inside the image.

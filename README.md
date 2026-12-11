@@ -1,7 +1,7 @@
 # XenoForge Inpaint Canvas
 
 A Forge-style inpaint canvas **inside a ComfyUI node**: load an image, paint
-the mask right in the workflow, and wire the node's `image` and `mask` outputs
+the mask right in the workflow, and wire the node's `image` and mask outputs
 into your inpaint setup. No extra dialog, no separate editor window.
 
 ## Features
@@ -13,6 +13,8 @@ What this pack adds on top of standard ComfyUI:
   mask editor.
 - **Paint-bucket fill** - Ctrl + click fills the area enclosed by your
   strokes.
+- **Soft masks** - a brush opacity slider paints "change this a bit"; with
+  ComfyUI's Differential Diffusion each area gets its own denoise strength.
 - **One-click auto-mask** - mask the character or the background with a
   segmentation model, then refine it by hand.
 - **Send-to loop** - send any result back into the canvas with one click
@@ -23,8 +25,8 @@ What this pack adds on top of standard ComfyUI:
 - **Forge-style inpaint helpers** - "Only masked" crop and merge (padding
   in pixels, Forge's mask blur) and Forge's step modes.
 - **No extra Python requirements, no model-specific code** - should work
-  with any model ComfyUI can sample with; an SDXL example workflow is in
-  ComfyUI's template browser.
+  with any model ComfyUI can sample with; SDXL and Krea 2 example workflows
+  are in ComfyUI's template browser.
 
 Works with the classic node renderer and with Nodes 2.0. Every node has a
 help page in ComfyUI's node help panel (select the node, then the **(i)**
@@ -40,8 +42,9 @@ size; each node also has a longer help page in ComfyUI (see above).
 <p align="center"><a href="images/XenoForge_Inpaint_Canvas.png"><img src="images/thumbs/XenoForge_Inpaint_Canvas.jpg" alt="XenoForge Inpaint Canvas"></a></p>
 
 Paint an inpaint mask directly on an image, inside the node. Load an image,
-paint, and wire `image` and `mask` into your inpaint chain; the workflow
-keeps image and mask (by file name) when it is saved and reopened.
+paint, and wire `image` and `soft_mask` (or `hard_mask`) into your inpaint
+chain; the workflow keeps image and mask (by file name) when it is saved and
+reopened.
 
 - **Load image** - opens a file dialog. You can also drop a file onto the
   image area, paste with Ctrl+V, or use *Send to Inpaint Canvas* on another
@@ -49,6 +52,9 @@ keeps image and mask (by file name) when it is saved and reopened.
 - **Brush / Eraser** - paint or erase the mask (E toggles, hold Shift for a
   temporary eraser).
 - **Size slider** - brush size in image pixels, 1-300 (also W + mouse wheel).
+- **Opacity slider** - how strongly a stroke masks, 5-100 % (also A + mouse
+  wheel). One stroke does not build up on itself; overlapping strokes do.
+  The fill uses it too; the eraser always erases fully.
 - **Undo / Redo** - undo for the canvas only (Ctrl+Z / Ctrl+Y); the number
   of steps is in the settings.
 - **Clear** - removes the whole mask (Ctrl+X).
@@ -59,8 +65,12 @@ keeps image and mask (by file name) when it is saved and reopened.
   leave).
 - **Bottom bar** - the mask size (e.g. `Mask 412×380`, the box around all
   masked pixels) and status messages.
-- **Outputs** - `image`; `mask` (binary: painted coverage of 50 % or more);
-  `mask_soft` (as painted).
+- **Right-click menu** (title bar or grey area) - *Clear image* empties the
+  node (image and mask), e.g. before sharing a workflow.
+- **Outputs** - `image`; `soft_mask` (as painted, grey where you painted
+  below 100 %); `hard_mask` (every painted pixel fully masked, whatever its
+  opacity; *Settings → Hard mask* can leave out faint strokes). With 100 %
+  strokes both are the same.
 
 All shortcuts: [Painting](#painting).
 
@@ -94,7 +104,7 @@ pixels around the mask, and a sampling size shaped like the masked area.
 Connect `context_mask`, `width` and `height` to Prepare's inputs of the
 same name.
 
-- **mask** (input) - usually the canvas node's `mask`.
+- **mask** (input) - the canvas node's `soft_mask` or `hard_mask`.
 - **megapixels** - target sampling size, 1.0 = 1024 x 1024; smaller areas
   are scaled up to it (that is where the extra detail comes from).
 - **padding** - context around the mask in pixels per side, like Forge's
@@ -137,6 +147,10 @@ Mask → Prepare → VAE Encode / Set Latent Noise Mask → KSampler → VAE Dec
   Forge's mask blur 4).
 - **Outputs** - `merge_data` (for Merge), `image` (the area at width x
   height, for VAE Encode), `mask` (for Set Latent Noise Mask).
+- **Grey masks** (e.g. `soft_mask`) - the grey goes to the sampler as it is
+  ("change this a bit"; with Differential Diffusion a per-area denoise
+  strength). Merge then pastes the whole painted area back fully, so the
+  grey counts once (*Settings → Grey paste-back*).
 
 More: [help page](js/docs/XenoForgeInpaintPrepare.md). How blending, grey
 masks and Differential Diffusion work, in plain English:
@@ -203,6 +217,7 @@ result.
   result is sent back.
 - **Batch** - arrows at the bottom step through the images; the one shown is
   sent.
+- **Right-click menu** - *Clear result* empties the view.
 - **Live preview** - while sampling, the image area shows ComfyUI's live
   preview large, with the step in the bottom bar. With Inpaint Prepare in
   the workflow, the preview is blended into the original through the soft
@@ -211,24 +226,54 @@ result.
   method*, launch option `--preview-size`). VideoHelperSuite's animated
   sampling previews work too (limited to 512 px by VHS).
 
-## Example workflow
+## Example workflows
 
-![SDXL inpaint example workflow](example_workflows/xenoforge-inpaint-sdxl-v2.png)
+Two examples with the same layout, one for SDXL and one for Krea 2. Both
+are in ComfyUI's **Templates** browser under this pack.
 
-An SDXL inpaint loop like Forge's *Only masked*: canvas → Inpaint Prepare →
-VAE Encode → Set Latent Noise Mask → KSampler → VAE Decode → Inpaint Merge →
-Inpaint Result (+ Save Image), with Inpaint Size from Mask and Inpaint Steps.
-Needs only this pack and ComfyUI. The sampling and merging nodes sit in the
-*Generation Subgraph*; its node shows cfg, sampler, scheduler, blend_mode
-and blend_pixels, so there is no need to open it.
+### SDXL
+
+![SDXL inpaint example workflow](example_workflows/xenoforge-inpaint-sdxl-v3.png)
+
+An SDXL inpaint loop like Forge's *Only masked*: canvas (Auto-Mask) →
+Inpaint Prepare → VAE Encode → Set Latent Noise Mask → KSampler → VAE
+Decode → Inpaint Merge → Inpaint Result (+ Save Image), with Inpaint Size
+from Mask and Inpaint Steps. Needs only this pack and ComfyUI. The sampling
+and merging nodes sit in the *Generation Subgraph*; its node shows cfg,
+sampler, scheduler, blend_mode and blend_pixels, so there is no need to open
+it.
+
+The canvas' `soft_mask` is connected and a **Differential Diffusion** node
+sits in front of the KSampler (inside the subgraph): strokes painted below
+100 % brush opacity change their area less - the lower the opacity, the
+later in the run the area starts to change. With 100 % strokes it works
+exactly like a hard mask. More: [Inpaint masks explained](docs/inpaint-masks-explained.md)
+(section 10).
 
 - **Open it:** ComfyUI's **Templates** browser lists it under this pack, or
   drag the image above (it contains the workflow) or
-  [`example_workflows/xenoforge-inpaint-sdxl-v2.json`](example_workflows/xenoforge-inpaint-sdxl-v2.json)
+  [`example_workflows/xenoforge-inpaint-sdxl-v3.json`](example_workflows/xenoforge-inpaint-sdxl-v3.json)
   into ComfyUI.
 - Pick your SDXL checkpoint in *Load Checkpoint* (the workflow has the
   placeholder `your_sdxl_model.safetensors`), load an image into the canvas,
   paint, queue, then **Send to Inpaint Canvas** for the next pass.
+
+### Krea 2
+
+![Krea 2 inpaint example workflow](example_workflows/xenoforge-inpaint-krea2-v3.png)
+
+The same loop for Krea 2 Turbo, with the settings of ComfyUI's own Krea 2
+template: 8 steps, CFG 1, euler / simple, the negative prompt zeroed out
+(ConditioningZeroOut - at CFG 1 a negative prompt has no effect). Inpaint
+Steps runs at denoise 0.5, Inpaint Size from Mask at 1.5 MP with 128 px
+padding.
+
+- **Models** (ComfyUI's standard Krea 2 files): `krea2_turbo_int8_convrot.safetensors`
+  (*Load Diffusion Model*), `qwen3vl_4b_bf16.safetensors` (*Load CLIP*, type
+  krea2), `qwen_image_vae.safetensors` (*Load VAE*).
+- **Open it:** Templates browser, or drag the image above or
+  [`example_workflows/xenoforge-inpaint-krea2-v3.json`](example_workflows/xenoforge-inpaint-krea2-v3.json)
+  into ComfyUI. Krea 2 likes plain sentences as prompts.
 
 ## Getting an image in
 
@@ -253,7 +298,8 @@ layout.
 | Left drag | Paint |
 | Shift held / **E** | Erase (temporary / toggle) |
 | **W** + wheel | Brush size |
-| **Ctrl + click** | Fill the connected unpainted area (bounded by your strokes) |
+| **A** + wheel | Brush opacity |
+| **Ctrl + click** | Fill the connected unpainted area (bounded by your strokes), at the brush opacity |
 | **Ctrl + Shift + click** | Erase the connected painted area |
 | Wheel | Zoom at the pointer |
 | Right drag | Pan |
@@ -266,8 +312,8 @@ layout.
 On macOS use Cmd instead of Ctrl for the fill.
 
 The letter keys above are defaults: *Settings → XenoForge Inpaint Canvas →
-Shortcuts* changes eraser, brush size, center, maximize, undo, redo and
-clear (letters only, so every keyboard layout works), with a *Reset to
+Shortcuts* changes eraser, brush size, brush opacity, center, maximize,
+undo, redo and clear (letters only, so every keyboard layout works), with a *Reset to
 default* button. Ctrl+C, Ctrl+V, Shift and the mouse are fixed.
 
 The bottom bar shows the mask size (e.g. `Mask 412×380`): the
@@ -327,11 +373,24 @@ into ComfyUI's Python (`pip install transparent-background`) and restart.
   Inpaint Result nodes. After a run the button reads "⚠ Send to Inpaint
   Canvas" until the result is sent back.
 - Abort when the mask is empty (default on): the run stops before it starts
-  if the canvas mask is empty; Inpaint Size from Mask checks it too.
+  if nothing is painted on the canvas; Inpaint Size from Mask checks it too.
+- Hard mask (default 0): strokes below this brush opacity are left out of
+  the canvas' `hard_mask` (50 = as Forge). `soft_mask` always keeps them.
+- Grey paste-back (default *Fully*): how Inpaint Prepare's blend mask treats
+  grey mask areas. *Fully* = the whole painted area is pasted back and the
+  grey only steers the sampler; *As painted* = grey areas are pasted back
+  only partly (the grey counts twice). Hard masks give the same result
+  either way. Details: [docs/inpaint-masks-explained.md](docs/inpaint-masks-explained.md),
+  section 10.
+- Canvas files: *Clean up now…* deletes the canvas' saved images and masks
+  older than the set number of days (default 7) from
+  `input/xenoforge-inpaint-canvas/`, after a confirmation with count and
+  size. Files used by the open workflows are kept; other saved workflows
+  that use deleted files open without their image / mask.
 - Max steps (default 50): upper limit of the steps field on Inpaint Steps.
 - Live preview in Inpaint Result: area (default) / full image / off.
-- Shortcuts: the letter keys of eraser, brush size, center, maximize, undo,
-  redo and clear; *Reset to default* button.
+- Shortcuts: the letter keys of eraser, brush size, brush opacity, center,
+  maximize, undo, redo and clear; *Reset to default* button.
 - Auto-mask: default model and which models appear in the dropdown.
 
 ## Install
@@ -345,12 +404,22 @@ Then restart ComfyUI. There are no Python requirements.
 
 ## Notes
 
-- Each changed mask is saved as a PNG in `input/xenoforge-inpaint-canvas/`
-  when the workflow is queued (like ComfyUI's own mask editor).
+- Each loaded image and each changed mask is saved as a PNG in
+  `input/xenoforge-inpaint-canvas/` (masks when the workflow is queued, like
+  ComfyUI's own mask editor). They add up over time: *Settings → Canvas
+  files → Clean up now…* removes old ones.
 - Canvas nodes inside subgraphs are not offered as send-to targets yet.
 - The Auto-Mask buttons call a server route of this pack directly (not a
   queue job), so they work only in the ComfyUI web UI. Saved workflows run
   anywhere, including headless / API: the nodes just read the saved files.
+
+## Credits
+
+The canvas, its shortcuts and the inpaint helpers are modelled on the
+inpaint canvas and "Only masked" inpainting of
+[Stable Diffusion WebUI Forge](https://github.com/lllyasviel/stable-diffusion-webui-forge)
+and [Forge Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo).
+This pack is written from scratch for ComfyUI and contains no Forge code.
 
 ## License
 
