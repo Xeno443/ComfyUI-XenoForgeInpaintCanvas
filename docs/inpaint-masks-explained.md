@@ -363,3 +363,6 @@ edge.
 
 Opacity paints how much to change; Prepare passes it through; DD makes the
 sampler respect it cleanly; Merge pastes the result back with a soft edge.
+
+Note: Inpaint Prepare keeps grey from version 0.5.2 on; older versions cut
+the mask at 50 % (below = nothing, above = fully masked).
