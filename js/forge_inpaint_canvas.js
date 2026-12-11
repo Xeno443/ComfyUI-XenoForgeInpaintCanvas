@@ -332,6 +332,7 @@ function getSetting(id, fallback) {
 const KEY_SETTINGS = [
     { action: "eraser", name: "Eraser on/off", def: "E", ctrl: false },
     { action: "brushSize", name: "Brush size (hold + mouse wheel)", def: "W", ctrl: false },
+    { action: "brushOpacity", name: "Brush opacity (hold + mouse wheel)", def: "A", ctrl: false },
     { action: "center", name: "Center image (also Inpaint Result)", def: "R", ctrl: false },
     { action: "maximize", name: "Maximize (also Inpaint Result)", def: "F", ctrl: false },
     { action: "undo", name: "Undo: Ctrl + (Ctrl + Shift + it = redo)", def: "Z", ctrl: true },
@@ -828,8 +829,12 @@ class CanvasEditor extends ImageArea {
         this.history = [];
         this.historyIndex = -1;
         this.brushSize = 40;
+        this.brushOpacity = 1; // 0.05 - 1; the mask alpha a stroke paints (mask_soft)
         this.erase = false;
         this.heldW = false;
+        this.heldA = false;
+        this.strokeBase = null; // mask before the stroke (see beginStrokeLayer)
+        this.strokeLayer = null; // the stroke at full alpha
         this.heldShift = false;
         this.strokeErase = false;
         this.drawing = false;
@@ -864,6 +869,9 @@ class CanvasEditor extends ImageArea {
         this.size = el("input", { type: "range", min: "1", max: "300", step: "1", value: String(this.brushSize), class: "fic-range" });
         this.sizeLabel = el("span", { class: "fic-value", text: String(this.brushSize) });
         this.updateSizeFill();
+        this.opacity = el("input", { type: "range", min: "5", max: "100", step: "5", value: "100", class: "fic-range" });
+        this.opacityLabel = el("span", { class: "fic-value fic-pct", text: "100%" });
+        this.updateOpacityFill();
         this.btnUndo = iconButton("undo", "Undo", "");
         this.btnRedo = iconButton("redo", "Redo", "");
         this.btnClear = iconButton("trash", "Clear", "");
@@ -890,6 +898,7 @@ class CanvasEditor extends ImageArea {
         const topBar = el("div", { class: "fic-bar" }, [
             group([this.btnBrush, this.btnEraser]),
             el("label", { class: "fic-size" }, [this.size, this.sizeLabel]),
+            el("label", { class: "fic-size" }, [this.opacity, this.opacityLabel]),
             el("div", { class: "fic-sep" }),
             group([this.btnUndo, this.btnRedo, this.btnClear]),
         ]);
@@ -938,13 +947,14 @@ class CanvasEditor extends ImageArea {
             const a = document.activeElement;
             if (a === focusEl || (FOCUS_SINK && a && a !== document.body && root.contains(a))) a.blur();
         });
-        focusEl.addEventListener("blur", () => { this.heldW = false; this.setHeldShift(false); });
+        focusEl.addEventListener("blur", () => { this.heldW = false; this.heldA = false; this.setHeldShift(false); });
         // Key / paste events bubble from the focused image area (or a toolbar control).
         root.addEventListener("keydown", (e) => this.onKeyDown(e));
         root.addEventListener("keyup", (e) => {
             const k = e.key.toLowerCase();
             if (k === "control" || k === "meta") this.updateFillCursor(e);
             if (k === shortcutKey("brushSize")) this.heldW = false;
+            if (k === shortcutKey("brushOpacity")) this.heldA = false;
             if (k === "shift") this.setHeldShift(false);
             e.stopPropagation();
         });
@@ -973,6 +983,7 @@ class CanvasEditor extends ImageArea {
         this.btnBrush.addEventListener("click", () => this.setErase(false));
         this.btnEraser.addEventListener("click", () => this.setErase(true));
         this.size.addEventListener("input", () => this.setBrushSize(Number(this.size.value)));
+        this.opacity.addEventListener("input", () => this.setBrushOpacity(Number(this.opacity.value) / 100));
         this.btnUndo.addEventListener("click", () => this.undo());
         this.btnRedo.addEventListener("click", () => this.redo());
         this.btnClear.addEventListener("click", () => this.clear());
@@ -1005,6 +1016,7 @@ class CanvasEditor extends ImageArea {
         else if (mod && k === shortcutKey("clear") && !e.shiftKey) this.clear(); // Ctrl+X as in Forge Neo
         else if (plain && k === shortcutKey("eraser")) { if (!e.repeat) this.setErase(!this.erase); }
         else if (plain && k === shortcutKey("brushSize")) this.heldW = true; // held + wheel = brush size
+        else if (plain && k === shortcutKey("brushOpacity")) this.heldA = true; // held + wheel = opacity
         else if (this.handleViewKey(e)) { /* center, maximize, Esc, Ctrl+C */ }
         else handled = false;
 
@@ -1027,9 +1039,14 @@ class CanvasEditor extends ImageArea {
         // Everything else (e.g. Ctrl+Enter to queue) reaches Comfy.
     }
 
-    // W + wheel = brush size; else zoom (ImageArea).
+    // W + wheel = brush size, A + wheel = opacity; else zoom (ImageArea).
     onWheel(e) {
         if (!e.deltaY) return;
+        if (this.heldA) {
+            e.preventDefault();
+            this.setBrushOpacity(this.brushOpacity - Math.sign(e.deltaY) * 0.05);
+            return;
+        }
         if (this.heldW) {
             e.preventDefault();
             const step = Math.max(2, Math.round(this.brushSize * 0.1));
@@ -1051,6 +1068,7 @@ class CanvasEditor extends ImageArea {
         const key = (a) => shortcutKey(a).toUpperCase();
         this.btnEraser.title = `Eraser (${key("eraser")} toggles, hold Shift for a temporary eraser)`;
         this.size.title = `Brush size (${key("brushSize")} + mouse wheel)`;
+        this.opacity.title = `Brush opacity: how strongly a stroke masks, for the mask_soft output (${key("brushOpacity")} + mouse wheel). One stroke does not build up on itself; the eraser always erases fully`;
         this.btnUndo.title = `Undo (Ctrl+${key("undo")})`;
         this.btnRedo.title = `Redo (Ctrl+${key("redo")})`;
         this.btnClear.title = `Clear the mask (Ctrl+${key("clear")})`;
@@ -1117,6 +1135,18 @@ class CanvasEditor extends ImageArea {
         this.size.style.setProperty("--pct", `${((this.brushSize - 1) / 299) * 100}%`);
     }
 
+    setBrushOpacity(opacity) {
+        const pct = Math.max(5, Math.min(100, Math.round((opacity * 100) / 5) * 5));
+        this.brushOpacity = pct / 100;
+        this.opacity.value = String(pct);
+        this.opacityLabel.textContent = `${pct}%`;
+        this.updateOpacityFill();
+    }
+
+    updateOpacityFill() {
+        this.opacity.style.setProperty("--pct", `${((Number(this.opacity.value) - 5) / 95) * 100}%`);
+    }
+
     hasImage() {
         return this.mask.width > 1 && !!this.image.getAttribute("src");
     }
@@ -1155,35 +1185,74 @@ class CanvasEditor extends ImageArea {
         this.mask.setPointerCapture(e.pointerId);
         this.drawing = true;
         this.strokeErase = this.isErasing() || e.shiftKey; // fixed for the whole stroke
+        this.beginStrokeLayer();
         const p = this.toImage(e);
-        const ctx = this.ctx;
-        ctx.save();
-        ctx.globalCompositeOperation = this.strokeErase ? "destination-out" : "source-over";
-        ctx.fillStyle = overlayFill(ctx);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, this.brushSize / 2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        const r = this.brushSize / 2;
+        const lc = this.strokeLayer.getContext("2d");
+        lc.fillStyle = overlayFill(lc);
+        lc.beginPath();
+        lc.arc(p.x, p.y, r, 0, Math.PI * 2);
+        lc.fill();
+        this.compositeStroke(p.x - r, p.y - r, p.x + r, p.y + r);
         this.last = p;
     }
 
     continueStroke(e) {
         const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-        const ctx = this.ctx;
-        ctx.save();
-        ctx.globalCompositeOperation = this.strokeErase ? "destination-out" : "source-over";
-        ctx.strokeStyle = overlayFill(ctx);
-        ctx.lineWidth = this.brushSize;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-        ctx.moveTo(this.last.x, this.last.y);
+        const lc = this.strokeLayer.getContext("2d");
+        lc.save();
+        lc.strokeStyle = overlayFill(lc);
+        lc.lineWidth = this.brushSize;
+        lc.lineCap = "round";
+        lc.lineJoin = "round";
+        lc.beginPath();
+        lc.moveTo(this.last.x, this.last.y);
+        let x0 = this.last.x, y0 = this.last.y, x1 = x0, y1 = y0;
         for (const ev of events.length ? events : [e]) {
             const p = this.toImage(ev);
-            ctx.lineTo(p.x, p.y);
+            lc.lineTo(p.x, p.y);
+            x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y);
+            x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
             this.last = p;
         }
-        ctx.stroke();
+        lc.stroke();
+        lc.restore();
+        const r = this.brushSize / 2;
+        this.compositeStroke(x0 - r, y0 - r, x1 + r, y1 + r);
+    }
+
+    // A stroke is painted at full alpha on its own layer and composited over a
+    // copy of the mask from before the stroke at the brush opacity, so one
+    // stroke does not build up on itself (separate strokes do). The eraser
+    // always erases fully.
+    beginStrokeLayer() {
+        const w = this.mask.width;
+        const h = this.mask.height;
+        if (!this.strokeBase) {
+            this.strokeBase = document.createElement("canvas");
+            this.strokeLayer = document.createElement("canvas");
+        }
+        for (const c of [this.strokeBase, this.strokeLayer]) {
+            if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+            c.getContext("2d").clearRect(0, 0, w, h);
+        }
+        this.strokeBase.getContext("2d").drawImage(this.mask, 0, 0);
+    }
+
+    // Re-composite only the area the stroke just touched (image pixels).
+    compositeStroke(left, top, right, bottom) {
+        const x = Math.max(0, Math.floor(left) - 2);
+        const y = Math.max(0, Math.floor(top) - 2);
+        const w = Math.min(this.mask.width, Math.ceil(right) + 2) - x;
+        const h = Math.min(this.mask.height, Math.ceil(bottom) + 2) - y;
+        if (w <= 0 || h <= 0) return;
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.clearRect(x, y, w, h);
+        ctx.drawImage(this.strokeBase, x, y, w, h, x, y, w, h);
+        ctx.globalAlpha = this.strokeErase ? 1 : this.brushOpacity;
+        ctx.globalCompositeOperation = this.strokeErase ? "destination-out" : "source-over";
+        ctx.drawImage(this.strokeLayer, x, y, w, h, x, y, w, h);
         ctx.restore();
     }
 

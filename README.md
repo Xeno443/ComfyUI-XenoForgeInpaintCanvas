@@ -18,13 +18,8 @@ What this pack adds on top of standard ComfyUI:
 - **Send-to loop** - send any result back into the canvas with one click
   (Preview / Save Image, Inpaint Result, any node's right-click menu), as in
   Forge's "send to inpaint".
-- **Result view** - compare slider against the original, a reminder until
-  the result is sent back, and a large live preview while sampling in which
-  only the masked part changes.
-- **Copy and paste** - copy the image or result with a button or Ctrl+C;
-  paste or drop images into the canvas.
-- **Keyboard-layout-proof shortcuts** - letters only, changeable in the
-  settings.
+- **Result view** - compare slider against the original with optional
+  large live preview during sampling (full image or bbox).
 - **Forge-style inpaint helpers** - "Only masked" crop and merge (padding
   in pixels, Forge's mask blur) and Forge's step modes.
 - **No extra Python requirements, no model-specific code** - should work
@@ -54,6 +49,9 @@ keeps image and mask (by file name) when it is saved and reopened.
 - **Brush / Eraser** - paint or erase the mask (E toggles, hold Shift for a
   temporary eraser).
 - **Size slider** - brush size in image pixels, 1-300 (also W + mouse wheel).
+- **Opacity slider** - how strongly a stroke masks, 5-100 % (also A + mouse
+  wheel). Shows up as grey in `mask_soft`; one stroke does not build up on
+  itself, the eraser always erases fully.
 - **Undo / Redo** - undo for the canvas only (Ctrl+Z / Ctrl+Y); the number
   of steps is in the settings.
 - **Clear** - removes the whole mask (Ctrl+X).
@@ -65,8 +63,7 @@ keeps image and mask (by file name) when it is saved and reopened.
 - **Bottom bar** - the mask size (e.g. `Mask 412×380`, the box around all
   masked pixels) and status messages.
 - **Outputs** - `image`; `mask` (binary: painted coverage of 50 % or more);
-  `mask_soft` (as painted - the same as `mask` apart from anti-aliased stroke
-  edges until brush softness arrives).
+  `mask_soft` (as painted, with grey values from the opacity slider).
 
 All shortcuts: [Painting](#painting).
 
@@ -257,6 +254,7 @@ layout.
 | Left drag | Paint |
 | Shift held / **E** | Erase (temporary / toggle) |
 | **W** + wheel | Brush size |
+| **A** + wheel | Brush opacity |
 | **Ctrl + click** | Fill the connected unpainted area (bounded by your strokes) |
 | **Ctrl + Shift + click** | Erase the connected painted area |
 | Wheel | Zoom at the pointer |
@@ -270,7 +268,7 @@ layout.
 On macOS use Cmd instead of Ctrl for the fill.
 
 The letter keys above are defaults: *Settings → XenoForge Inpaint Canvas →
-Shortcuts* changes eraser, brush size, center, maximize, undo, redo and
+Shortcuts* changes eraser, brush size, brush opacity, center, maximize, undo, redo and
 clear (letters only, so every keyboard layout works), with a *Reset to
 default* button. Ctrl+C, Ctrl+V, Shift and the mouse are fixed.
 

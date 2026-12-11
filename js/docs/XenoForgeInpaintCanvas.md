@@ -7,8 +7,8 @@ and wire `image` and `mask` into your inpaint setup.
 
 - `image` - the loaded image.
 - `mask` - binary: painted coverage of 50 % or more.
-- `mask_soft` - as painted (the same as `mask` apart from anti-aliased stroke
-  edges until brush softness arrives).
+- `mask_soft` - as painted, with grey values: strokes painted below 100 %
+  brush opacity give a partial mask.
 
 ## Getting an image in
 
@@ -27,6 +27,7 @@ Shortcuts act while the pointer is over the canvas area.
 | Left drag | Paint |
 | Shift held / **E** | Erase (temporary / toggle) |
 | **W** + wheel | Brush size |
+| **A** + wheel | Brush opacity (5-100 %; one stroke does not build up on itself, the eraser always erases fully) |
 | **Ctrl + click** | Fill the connected unpainted area (bounded by your strokes) |
 | **Ctrl + Shift + click** | Erase the connected painted area |
 | Wheel | Zoom at the pointer |
@@ -38,7 +39,7 @@ Shortcuts act while the pointer is over the canvas area.
 | **Ctrl+X** | Clear the mask |
 
 The letter keys are defaults - *Settings > XenoForge Inpaint Canvas >
-Shortcuts* changes E, W, R, F and the letters of Ctrl+Z / Y / X (letters
+Shortcuts* changes E, W, A, R, F and the letters of Ctrl+Z / Y / X (letters
 only), with a *Reset to default* button. Ctrl+C, Ctrl+V, Shift and the mouse
 are fixed. Button tooltips show the current keys.
 

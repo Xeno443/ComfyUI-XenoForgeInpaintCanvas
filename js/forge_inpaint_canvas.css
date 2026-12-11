@@ -153,6 +153,10 @@
     opacity: 0.8;
 }
 
+.fic-root .fic-pct {
+    min-width: 2.9em;
+}
+
 /* Slider as the frontend's (2 px track, 14 px round thumb). --pct = filled part. */
 .fic-root .fic-range {
     -webkit-appearance: none;
