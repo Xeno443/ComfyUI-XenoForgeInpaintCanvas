@@ -24,6 +24,12 @@ What this pack adds on top of standard ComfyUI:
   large live preview during sampling (full image or bbox).
 - **Forge-style inpaint helpers** - "Only masked" crop and merge (padding
   in pixels, Forge's mask blur) and Forge's step modes.
+- **Prompt node with switchable blocks** - one block per character or
+  area, switched on and off with a click or Alt + number, so you inpaint one
+  part at a time without retyping the prompt. With tag autocomplete.
+- **Forge-style saving** - Forge's folders and file names
+  (`img2img-images/<date>/00012-<seed>.png`) and Forge / A1111 generation
+  info in the PNG.
 - **No extra Python requirements, no model-specific code** - should work
   with any model ComfyUI can sample with; SDXL and Krea 2 example workflows
   are in ComfyUI's template browser.
@@ -34,8 +40,10 @@ button in the toolbar above it, or the node library).
 
 ## Nodes
 
-All nodes are in the category *image/inpaint*. Click a picture for the full
-size; each node also has a longer help page in ComfyUI (see above).
+The inpaint nodes are in the category *image/inpaint*, XenoForge Prompt in
+*model/conditioning* (next to CLIP Text Encode), XenoForge Save Image in
+*image* (next to Save Image). Click a picture for the
+full size; each node also has a longer help page in ComfyUI (see above).
 
 ### XenoForge Inpaint Canvas
 
@@ -226,6 +234,68 @@ result.
   method*, launch option `--preview-size`). VideoHelperSuite's animated
   sampling previews work too (limited to 512 px by VHS).
 
+### XenoForge Prompt
+
+<p align="center"><a href="images/Prompt.png"><img src="images/thumbs/Prompt.jpg" alt="XenoForge Prompt"></a></p>
+
+Positive and negative prompt built from blocks you switch on and off. Made
+for inpainting one character or area at a time: keep every character's tags
+in the node and switch on only the ones you are working on. Replaces the two
+CLIP Text Encode nodes (positive and negative).
+
+- **BASE** - the always-on part of each prompt (quality tags, scene).
+- **Blocks** - below BASE, one per character, background, etc. Click a row
+  to open it, click it again to close it; *+ block* adds one, ✕ deletes it
+  (Ctrl+Z brings it back), drag ≡ to reorder, rename it while it is open.
+  The header buttons open / close all blocks.
+- **On / off** - click the dot, or Alt + its number (Alt+1 … Alt+0, works
+  anywhere in the window, for the prompt node used last). Shift+click or
+  Alt+Shift+number = **solo**: only this block on in its section.
+- **Negative section** - its own BASE and blocks, switched independently.
+- **Linked blocks** - ⛓ links a block to others: it then counts only while
+  at least one of them is on. For tags between characters such as
+  *holding hands*: linked to both characters, it drops out when you work on
+  neither. A dashed dot = switched on, but waiting for its links. Links that
+  would form a circle are greyed out.
+- **Tag autocomplete** - suggestions at the cursor while typing; arrows,
+  Tab / Enter to insert, Esc to close; arrow-down on the last one or
+  *▾ more* shows more. A danbooru / e621 tag list is included; your own
+  lists (tagcomplete CSV format) go in `ComfyUI/user/xenoforge_tags/`.
+- **Comments and random choice** - as in ComfyUI's own prompt box: `/* … */`
+  and `//` comments are removed, `{red|blue}` picks one option per run.
+  Lines starting with `#` are comments too (as in Forge Neo).
+- **clip** (optional input) - without it the node only builds the text
+  (`positive_text` / `negative_text`), e.g. for other encode nodes; using a
+  conditioning output without clip stops the run with a clear message.
+- **base_positive / base_negative** (optional inputs) - text from another
+  node replaces that BASE.
+- **Ø neg** - an empty negative becomes a zeroed-out conditioning (as
+  ConditioningZeroOut) instead of an encoded empty text; for models that
+  ignore the negative, e.g. Flux at CFG 1. Dimmed while the negative has
+  text (it only acts on an empty one).
+- **Outputs** - `positive`, `negative` (conditioning), `positive_text`,
+  `negative_text` (the text that was encoded).
+
+### XenoForge Save Image
+
+<p align="center"><a href="images/Save_Image.png"><img src="images/thumbs/Save_Image.jpg" alt="XenoForge Save Image"></a></p>
+
+Save Image with Forge's folders, file names and metadata, in the category
+*image*. Saves to `output/<folder>/<date>/00012-<seed>.png` (folder default
+`img2img-images`, running number as in Forge) and writes Forge / A1111
+generation info (`parameters`: prompts, steps, sampler, schedule type, CFG,
+seed, size, model hash, model, denoising strength) into the PNG, next to
+ComfyUI's own workflow. The model hash is calculated as in Forge Neo (sha256,
+Civitai matches models by it) on the first save with a model, then cached. The values are read from the workflow (nearest KSampler, its
+prompts, model and settings - Inpaint Steps' values when it feeds the
+sampler); anything that can't be read for sure is left out. Without a
+KSampler (e.g. SamplerCustomAdvanced) no Forge info is written. Shows the image
+with the *Send to Inpaint Canvas* button, like Save Image, and a bar (as in
+Inpaint Result) with the file name and size, *Save* (copies the image into
+`output/images/` for finished ones, as Forge's Save button), *Copy* and *Open
+folder* (shows the file in Explorer / Finder when ComfyUI runs on the same
+computer).
+
 ## Example workflows
 
 Two examples with the same layout, one for SDXL and one for Krea 2. Both
@@ -311,7 +381,7 @@ layout.
 
 On macOS use Cmd instead of Ctrl for the fill.
 
-The letter keys above are defaults: *Settings → XenoForge Inpaint Canvas →
+The letter keys above are defaults: *Settings → XenoForge →
 Shortcuts* changes eraser, brush size, brush opacity, center, maximize,
 undo, redo and clear (letters only, so every keyboard layout works), with a *Reset to
 default* button. Ctrl+C, Ctrl+V, Shift and the mouse are fixed.
@@ -363,7 +433,9 @@ into ComfyUI's Python (`pip install transparent-background`) and restart.
 
 ## Settings
 
-*Settings → XenoForge Inpaint Canvas*:
+All in *Settings → XenoForge*, one section per node:
+
+**Inpaint Canvas / Inpaint Result / Inpaint Steps**
 
 - Mask overlay color, opacity and style (solid, checkerboard in the overlay
   color, black / white checkerboard): display only, the mask outputs don't
@@ -393,6 +465,30 @@ into ComfyUI's Python (`pip install transparent-background`) and restart.
   maximize, undo, redo and clear; *Reset to default* button.
 - Auto-mask: default model and which models appear in the dropdown.
 
+**Prompt**
+
+- Block separator between BASE and the blocks (default `\n` = line break;
+  e.g. `, ` for one line).
+- Switching a block off closes it (default on).
+- Autocomplete: tag list and extra list (shown first, e.g. model-specific
+  quality tags; *none* turns either off), suggestions shown at once (1-15,
+  default 5), replace underscores with spaces, escape parentheses, tag
+  separator added after an inserted tag (default `, `; empty = none), tags
+  you use often first (counted in the browser).
+
+**Save Image**
+
+- Date subfolder (default on): a folder per day below the node's folder.
+- File name: `00012-1234567890.png` (Forge, default), `00012.png`,
+  `00012-1234567890-model.png` or `ComfyUI_00012_.png` (ComfyUI's naming).
+- Write Forge metadata (default on): the `parameters` text; ComfyUI's
+  workflow is saved either way.
+- Calculate model hashes (default on): the first save with a model reads the
+  file once (10-30 s for an SDXL checkpoint) and caches the hash in
+  `user/xenoforge_hashes.json`. Off: no new hashes, cached ones still used.
+- Save button folder (default `images`): where *Save* puts finished images,
+  inside the output folder.
+
 ## Install
 
 - **ComfyUI-Manager**: *Custom Nodes Manager* → search "XenoForge Inpaint
@@ -400,14 +496,15 @@ into ComfyUI's Python (`pip install transparent-background`) and restart.
   `https://github.com/Xeno443/ComfyUI-XenoForgeInpaintCanvas`.
 - **Manually**: clone the repository into `ComfyUI/custom_nodes/`.
 
-Then restart ComfyUI. There are no Python requirements.
+Then restart ComfyUI. Needs ComfyUI 0.11 or newer; there are no Python
+requirements.
 
 ## Notes
 
 - Each loaded image and each changed mask is saved as a PNG in
   `input/xenoforge-inpaint-canvas/` (masks when the workflow is queued, like
-  ComfyUI's own mask editor). They add up over time: *Settings → Canvas
-  files → Clean up now…* removes old ones.
+  ComfyUI's own mask editor). They add up over time: *Settings → XenoForge
+  → Canvas files → Clean up now…* removes old ones.
 - Canvas nodes inside subgraphs are not offered as send-to targets yet.
 - The Auto-Mask buttons call a server route of this pack directly (not a
   queue job), so they work only in the ComfyUI web UI. Saved workflows run
@@ -420,6 +517,14 @@ inpaint canvas and "Only masked" inpainting of
 [Stable Diffusion WebUI Forge](https://github.com/lllyasviel/stable-diffusion-webui-forge)
 and [Forge Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo).
 This pack is written from scratch for ComfyUI and contains no Forge code.
+
+XenoForge Prompt's autocomplete follows
+[a1111-sd-webui-tagcomplete](https://github.com/DominikDoom/a1111-sd-webui-tagcomplete)
+(tag list format, type colours, keys). The included
+`tags/extra-quality-tags-noob.csv` comes from that project (MIT, see
+`tags/LICENSE-tagcomplete.txt`); the main
+list `tags/DBRE6_combi_tags_2024_12_01.csv` was made by the pack author from
+danbooru and e621 tag data.
 
 ## License
 

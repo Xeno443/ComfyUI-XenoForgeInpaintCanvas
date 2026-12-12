@@ -19,7 +19,7 @@ from comfy_api.latest import io
 WIDGET_TYPE = "FORGE_INPAINT_CANVAS"
 HARD_MASK_TOOLTIP = (
     "Hard mask: every painted pixel fully masked. Strokes below the % in "
-    "Settings > XenoForge Inpaint Canvas > Hard mask are left out (default 0 = none, 50 = as Forge)"
+    "Settings > XenoForge > Hard mask are left out (default 0 = none, 50 = as Forge)"
 )
 
 
@@ -70,7 +70,7 @@ def _schema(node_id, display_name, description):
 
 EMPTY_MASK_ERROR = (
     "the mask is empty - paint a mask, or turn off "
-    "'Abort when the mask is empty' in Settings > XenoForge Inpaint Canvas"
+    "'Abort when the mask is empty' in Settings > XenoForge"
 )
 
 

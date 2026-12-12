@@ -35,5 +35,5 @@ already the next one (a ComfyUI setting switches this to before).
 
 ## Max steps
 
-*Settings > XenoForge Inpaint Canvas > Max steps* (default 50) is the upper
+*Settings > XenoForge > Max steps* (default 50) is the upper
 limit of the `steps` field. Saved workflows with more steps keep their value.

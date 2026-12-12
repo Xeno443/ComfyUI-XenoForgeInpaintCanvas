@@ -427,7 +427,7 @@ app.registerExtension({
     settings: [
         {
             id: SETTING_LIVE_PREVIEW,
-            category: ["XenoForge Inpaint Canvas", "Live preview", "Mode"],
+            category: ["XenoForge", "Inpaint Result: Live preview", "Mode"],
             name: "Live preview in Inpaint Result",
             tooltip: "While sampling, Inpaint Result shows ComfyUI's live preview large. area = the inpaint area (only the masked part changes), "
                 + "full image = the same in the whole image (both need Inpaint Prepare), off = no preview. "
@@ -438,7 +438,7 @@ app.registerExtension({
         },
         {
             id: SETTING_PREVIEW_SOURCE,
-            category: ["XenoForge Inpaint Canvas", "Live preview", "Source"],
+            category: ["XenoForge", "Inpaint Result: Live preview", "Source"],
             name: "Live preview source (detected)",
             tooltip: `${SOURCE_NATIVE}: ComfyUI's own preview event. ${SOURCE_VHS}: ComfyUI-VideoHelperSuite is installed `
                 + "(it intercepts preview events), so the previews are read from ComfyUI's connection directly. Display only.",

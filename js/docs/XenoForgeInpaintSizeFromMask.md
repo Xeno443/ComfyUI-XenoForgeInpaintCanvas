@@ -58,6 +58,6 @@ the next run (as Preview Image).
 
 ## Empty mask
 
-With *Settings > XenoForge Inpaint Canvas > Abort when the mask is empty* on
+With *Settings > XenoForge > Abort when the mask is empty* on
 (default), the node stops the run if its mask is empty (a fallback for masks
 that don't come from the canvas; the canvas checks before the run starts).

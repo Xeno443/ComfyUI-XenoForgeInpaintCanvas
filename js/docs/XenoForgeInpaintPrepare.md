@@ -27,8 +27,7 @@ denoise strength (cleaner than the sampler's normal mixing). Values below
 2 % are ignored.
 
 Merge then pastes the whole painted area back fully (with the soft edge),
-so the grey counts once - in the sampler. *Settings > XenoForge Inpaint
-Canvas > Grey paste-back > As painted* pastes grey areas back only partly
+so the grey counts once - in the sampler. *Settings > XenoForge > Grey paste-back > As painted* pastes grey areas back only partly
 instead (grey then counts twice). A hard mask gives the same result either
 way.
 

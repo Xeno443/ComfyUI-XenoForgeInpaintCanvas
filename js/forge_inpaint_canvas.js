@@ -49,7 +49,7 @@ const SEND_LABEL = "Send to Inpaint Canvas";
 // After a run, until the result is sent back (button or node menu).
 const SEND_PENDING_LABEL = `⚠ ${SEND_LABEL}`;
 // Core nodes that get the send button.
-const SEND_BUTTON_NODES = new Set(["PreviewImage", "SaveImage"]);
+const SEND_BUTTON_NODES = new Set(["PreviewImage", "SaveImage", "XenoForgeSaveImage"]);
 const CHECKER_SIZE = 10; // image px per square (as Forge Neo)
 const DEFAULT_COLOR = "ff3c3c";
 const DEFAULT_OPACITY = 50;
@@ -159,6 +159,8 @@ const ICONS = {
     center: '<circle cx="12" cy="12" r="10"/><path d="M22 12h-4"/><path d="M6 12H2"/><path d="M12 6V2"/><path d="M12 22v-4"/>',
     maximize: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
     copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+    folderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
 };
 
 // Panel button: icon + label; the label hides when the panel is narrow (CSS
@@ -327,7 +329,7 @@ function getSetting(id, fallback) {
     return v === undefined || v === null ? fallback : v;
 }
 
-// ---------- shortcuts (Settings > XenoForge Inpaint Canvas > Shortcuts) ----------
+// ---------- shortcuts (Settings > XenoForge > Shortcuts) ----------
 // Letters only (work on any keyboard layout). Active only while the pointer
 // is over an image area. If two actions share a key, the first in this list
 // wins (the key handlers check in this order) and a toast warns.
@@ -377,7 +379,7 @@ function scheduleShortcutCheck() {
 function shortcutSettings() {
     const settings = KEY_SETTINGS.map((s) => ({
         id: s.id,
-        category: ["XenoForge Inpaint Canvas", "Shortcuts", s.name],
+        category: ["XenoForge", "Inpaint Canvas: Shortcuts", s.name],
         name: s.name,
         tooltip: `Default: ${s.ctrl ? "Ctrl+" : ""}${s.def}. Works while the pointer is over the image area. Letters only, so any keyboard layout works.`,
         type: "combo",
@@ -388,7 +390,7 @@ function shortcutSettings() {
     // A button, not a value (custom-rendered setting entry).
     settings.push({
         id: SETTING_KEY_RESET,
-        category: ["XenoForge Inpaint Canvas", "Shortcuts", "~Reset"],
+        category: ["XenoForge", "Inpaint Canvas: Shortcuts", "~Reset"],
         name: "Reset shortcuts to default",
         type: () => {
             const b = document.createElement("button");
@@ -407,7 +409,7 @@ function shortcutSettings() {
     return settings;
 }
 
-// ---------- cleanup (Settings > XenoForge Inpaint Canvas > Canvas files) ----------
+// ---------- cleanup (Settings > XenoForge > Canvas files) ----------
 // Deletes the canvas' own old uploads in input/xenoforge-inpaint-canvas/
 // (server route in cleanup.py). Files the open workflows use are kept.
 
@@ -452,7 +454,7 @@ function cleanupSettings() {
     return [
         {
             id: SETTING_CLEANUP_DAYS,
-            category: ["XenoForge Inpaint Canvas", "Canvas files", "Age"],
+            category: ["XenoForge", "Inpaint Canvas: Canvas files", "Age"],
             name: "Clean up: canvas files older than (days)",
             tooltip: "Every loaded image and every changed mask is saved as a PNG in input/xenoforge-inpaint-canvas/. \"Clean up now\" deletes the ones older than this. Files used by the open workflows are kept.",
             type: "number",
@@ -461,7 +463,7 @@ function cleanupSettings() {
         },
         {
             id: SETTING_CLEANUP_RUN,
-            category: ["XenoForge Inpaint Canvas", "Canvas files", "~Run"],
+            category: ["XenoForge", "Inpaint Canvas: Canvas files", "~Run"],
             name: "Delete old canvas files",
             type: () => {
                 const b = document.createElement("button");
@@ -1741,7 +1743,7 @@ app.registerExtension({
     settings: [
         {
             id: SETTING_COLOR,
-            category: ["XenoForge Inpaint Canvas", "Mask overlay", "Color"],
+            category: ["XenoForge", "Inpaint Canvas: Mask overlay", "Color"],
             name: "Mask overlay color",
             tooltip: "Display only - the mask output uses only where you painted.",
             type: "color",
@@ -1750,7 +1752,7 @@ app.registerExtension({
         },
         {
             id: SETTING_OPACITY,
-            category: ["XenoForge Inpaint Canvas", "Mask overlay", "Opacity"],
+            category: ["XenoForge", "Inpaint Canvas: Mask overlay", "Opacity"],
             name: "Mask overlay opacity (%)",
             tooltip: "Display only - how see-through the painted mask is over the image.",
             type: "slider",
@@ -1760,7 +1762,7 @@ app.registerExtension({
         },
         {
             id: SETTING_STYLE,
-            category: ["XenoForge Inpaint Canvas", "Mask overlay", "Style"],
+            category: ["XenoForge", "Inpaint Canvas: Mask overlay", "Style"],
             name: "Mask overlay style",
             tooltip: "Display only. Checkerboard = high contrast, visible on any image.",
             type: "combo",
@@ -1774,7 +1776,7 @@ app.registerExtension({
         },
         {
             id: SETTING_UNDO,
-            category: ["XenoForge Inpaint Canvas", "Editing", "Undo steps"],
+            category: ["XenoForge", "Inpaint Canvas: Editing", "Undo steps"],
             name: "Undo steps",
             tooltip: `1-${MAX_UNDO_STEPS}. Memory per step and canvas node = image width x height bytes (2048x2048: 4 MB).`,
             type: "slider",
@@ -1784,7 +1786,7 @@ app.registerExtension({
         },
         {
             id: SETTING_SEND_BUTTON,
-            category: ["XenoForge Inpaint Canvas", "Send to", "Button"],
+            category: ["XenoForge", "Inpaint Canvas: Send to", "Button"],
             name: "Show \"Send to Inpaint Canvas\" button on Preview / Save Image / Inpaint Result nodes",
             tooltip: "The node right-click menu entry is always there.",
             type: "boolean",
@@ -1793,7 +1795,7 @@ app.registerExtension({
         },
         {
             id: SETTING_REQUIRE_MASK,
-            category: ["XenoForge Inpaint Canvas", "Generation", "Require mask"],
+            category: ["XenoForge", "Inpaint Canvas: Generation", "Require mask"],
             name: "Abort when the mask is empty",
             tooltip: "The run stops before it starts if the canvas mask is empty (also checked by Inpaint Size from Mask). Off = an empty mask is passed on.",
             type: "boolean",
@@ -1801,7 +1803,7 @@ app.registerExtension({
         },
         {
             id: SETTING_HARD_MASK_DROP,
-            category: ["XenoForge Inpaint Canvas", "Generation", "Hard mask"],
+            category: ["XenoForge", "Inpaint Canvas: Generation", "Hard mask"],
             name: "Hard mask (hard_mask output): leave out strokes below (%)",
             tooltip: "The canvas' hard_mask output: painted pixels are fully masked. 0 = every stroke counts, whatever its brush opacity. 50 = as Forge: strokes below 50 % are left out. soft_mask always keeps the painted grey values.",
             type: "slider",
@@ -1810,7 +1812,7 @@ app.registerExtension({
         },
         {
             id: SETTING_GREY_PASTE_BACK,
-            category: ["XenoForge Inpaint Canvas", "Generation", "Grey paste-back"],
+            category: ["XenoForge", "Inpaint Canvas: Generation", "Grey paste-back"],
             name: "Inpaint Prepare: paste grey mask areas back",
             tooltip: "Fully = grey (e.g. soft_mask strokes below 100 %) only steers the sampler (with Differential Diffusion: how much may change); Merge then pastes the whole painted area back, with the soft edge. As painted = Merge pastes grey areas back only partly, so grey counts twice. Hard masks give the same result either way.",
             type: "combo",
@@ -1877,6 +1879,7 @@ app.registerExtension({
                 // order (as core's image upload widget adds its button).
                 editor.addWidgetsBefore(node);
                 const widget = node.addDOMWidget(inputName, WIDGET_TYPE, editor.root, {
+                    socketless: true, // the frontend adds an input socket unless the widget says so
                     getValue: () => editor.maskRef,
                     setValue: (v) => editor.setValue(v),
                     getMinHeight: () => editor.minHeight,
@@ -1889,6 +1892,7 @@ app.registerExtension({
     },
 
     nodeCreated(node) {
+        keepWidgetSocketsOff(node); // every node class of this pack that needs it
         if (node.constructor.comfyClass === PREPARE_NODE_CLASS) {
             bindGreyPasteBackWidget(node);
             return;
@@ -1921,6 +1925,43 @@ app.registerExtension({
     },
 });
 
+// Inputs that are widgets only (the canvas / prompt editor, hidden setting
+// inputs), per node class. The frontend gives every widget an input socket
+// unless the widget's own options say socketless; the Python `socketless`
+// flag does not reach the built-in widgets, and a saved workflow brings saved
+// sockets back on load. Unremoved, they show as unlabeled sockets, and a link
+// to one hides the widget.
+const WIDGET_ONLY_INPUTS = {
+    XenoForgeInpaintCanvas: ["image", "mask", "require_mask", "hard_mask_drop"],
+    XenoForgeInpaintCanvasAutoMask: ["image", "mask", "require_mask", "hard_mask_drop"],
+    XenoForgeInpaintSizeFromMask: ["require_mask"],
+    XenoForgeInpaintPrepare: ["grey_paste_back"],
+    XenoForgePrompt: ["prompt", "separator", "used_outputs"],
+    XenoForgeSaveImage: ["calculate_hash", "date_folder", "name_style", "forge_metadata"],
+};
+
+function dropWidgetSockets(node, names) {
+    for (const name of names) {
+        const i = node.inputs?.findIndex((inp) => inp.name === name) ?? -1;
+        if (i < 0) continue;
+        if (node.inputs[i].link != null) node.disconnectInput?.(i);
+        node.removeInput(i);
+    }
+}
+
+// Removes the widget-only sockets now and after every configure (load).
+function keepWidgetSocketsOff(node) {
+    const names = WIDGET_ONLY_INPUTS[node.constructor?.comfyClass];
+    if (!names) return;
+    dropWidgetSockets(node, names);
+    const onConfigure = node.onConfigure;
+    node.onConfigure = function (...args) {
+        const r = onConfigure?.apply(this, args);
+        dropWidgetSockets(this, names);
+        return r;
+    };
+}
+
 // Hidden "require_mask" input (canvas nodes, Inpaint Size from Mask): its
 // prompt value is the "Abort when the mask is empty" setting at queue time,
 // so the Python check follows the setting. The workflow keeps the default.
@@ -1937,7 +1978,7 @@ function bindRequireMaskWidget(node) {
         // once per queue click (batch count > 1 serializes several times)
         if (required && editors.get(node)?.maskEmpty() && Date.now() - lastEmptyMaskToast > 1500) {
             lastEmptyMaskToast = Date.now();
-            toast("error", "The mask is empty - paint a mask, or turn off \"Abort when the mask is empty\" in Settings > XenoForge Inpaint Canvas.");
+            toast("error", "The mask is empty - paint a mask, or turn off \"Abort when the mask is empty\" in Settings > XenoForge.");
         }
         return required;
     };
@@ -1972,4 +2013,4 @@ export function registerEditorClass(nodeClass, EditorClass) {
     editorClasses.set(nodeClass, EditorClass);
 }
 
-export { CanvasEditor, ImageArea, el, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton, bindRequireMaskWidget, upstreamCanvasImage, setSendPending };
+export { CanvasEditor, ImageArea, el, iconButton, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton, bindRequireMaskWidget, upstreamCanvasImage, setSendPending };

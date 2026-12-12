@@ -1,4 +1,4 @@
-"""Server route for "Clean up canvas files" (Settings > XenoForge Inpaint Canvas).
+"""Server route for "Clean up canvas files" (Settings > XenoForge).
 
 POST /xenoforge-inpaint-canvas/cleanup
      {"days": N, "keep": ["image-123.png", ...], "dry_run": true|false}

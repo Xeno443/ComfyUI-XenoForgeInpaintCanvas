@@ -36,5 +36,4 @@ Weights download on first use into standard ComfyUI model folders:
 
 InSPyReNet needs the optional Python package `transparent-background`;
 without it those models are greyed out in the settings. Which models appear
-in the dropdown, and the default, are set in *Settings > XenoForge Inpaint
-Canvas*.
+in the dropdown, and the default, are set in *Settings > XenoForge*.

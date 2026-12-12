@@ -476,7 +476,7 @@ one a lighter, clean one.
 
 ### 10.6 Setting "As painted" - grey in both masks
 
-*Settings > XenoForge Inpaint Canvas > Grey paste-back > As painted* keeps
+*Settings > XenoForge > Grey paste-back > As painted* keeps
 the grey in the blend mask as well. Merge then pastes a 50 % area back at
 only 50 %:
 

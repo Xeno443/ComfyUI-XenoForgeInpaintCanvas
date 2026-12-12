@@ -25,7 +25,7 @@ visible.
 | **Ctrl+C** / Copy | Copy the result shown to the clipboard as PNG |
 
 R and F are the canvas's Center / Maximize keys - changeable in *Settings >
-XenoForge Inpaint Canvas > Shortcuts*.
+XenoForge > Shortcuts*.
 
 Zoom and pan are kept between runs while the image size stays the same, so
 loop after loop can be compared at the same spot. The divider keeps working
@@ -46,7 +46,7 @@ rest is the real original:
 - **full image** - the same in the whole image.
 - **off** - no preview.
 
-Set in *Settings > XenoForge Inpaint Canvas > Live preview*. Without
+Set in *Settings > XenoForge > Live preview*. Without
 Prepare, the plain preview image is shown.
 
 Quality and size come from ComfyUI's own preview settings: *Settings >

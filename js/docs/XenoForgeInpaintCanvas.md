@@ -7,7 +7,7 @@ and wire `image` and `hard_mask` (or `soft_mask`) into your inpaint setup.
 
 - `image` - the loaded image.
 - `hard_mask` - every painted pixel fully masked, whatever its brush
-  opacity. *Settings > XenoForge Inpaint Canvas > Hard mask* can leave out
+  opacity. *Settings > XenoForge > Hard mask* can leave out
   faint strokes (e.g. 50 = as Forge: below 50 % opacity left out; default 0).
 - `soft_mask` - as painted, with grey values: strokes painted below 100 %
   brush opacity give a partial mask.
@@ -42,7 +42,7 @@ Shortcuts act while the pointer is over the canvas area.
 | **Ctrl+Z** / **Ctrl+Y** | Undo / redo (canvas only) |
 | **Ctrl+X** | Clear the mask |
 
-The letter keys are defaults - *Settings > XenoForge Inpaint Canvas >
+The letter keys are defaults - *Settings > XenoForge >
 Shortcuts* changes E, W, A, R, F and the letters of Ctrl+Z / Y / X (letters
 only), with a *Reset to default* button. Ctrl+C, Ctrl+V, Shift and the mouse
 are fixed. Button tooltips show the current keys.
@@ -52,7 +52,7 @@ masked areas, in image pixels.
 
 ## Empty mask
 
-With *Settings > XenoForge Inpaint Canvas > Abort when the mask is empty* on
+With *Settings > XenoForge > Abort when the mask is empty* on
 (default), queueing with an empty mask (nothing painted at all) stops before
 anything runs, with a message. Any stroke counts as painted, however faint.
 Turn it off to pass an empty mask on.

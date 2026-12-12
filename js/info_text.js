@@ -34,7 +34,7 @@ app.registerExtension({
     settings: [
         {
             id: SETTING_MAX_STEPS,
-            category: ["XenoForge Inpaint Canvas", "Inpaint Steps", "Max steps"],
+            category: ["XenoForge", "Inpaint Steps", "Max steps"],
             name: "Max steps",
             tooltip: "Upper limit of the steps field on Inpaint Steps nodes.",
             type: "number",

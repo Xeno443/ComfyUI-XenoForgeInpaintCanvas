@@ -142,7 +142,7 @@ class AutoMaskEditor extends CanvasEditor {
             const key = this.labelToKey.get(v);
             if (key) this.setProp(PROP_MODEL, key);
         }, { values: [] });
-        this.modelWidget.tooltip = "Segmentation model (which ones are listed: Settings > XenoForge Inpaint Canvas)";
+        this.modelWidget.tooltip = "Segmentation model (which ones are listed: Settings > XenoForge)";
         this.growWidget = addUiIntSlider(node, "grow", GROW.default, GROW.min, GROW.max, (v) => {
             this.setProp(PROP_GROW, v);
             this.scheduleApply();
@@ -357,7 +357,7 @@ app.registerExtension({
     settings: [
         {
             id: SETTING_DEFAULT_MODEL,
-            category: ["XenoForge Inpaint Canvas", "Auto-mask", "Default model"],
+            category: ["XenoForge", "Inpaint Canvas: Auto-mask", "Default model"],
             name: "Default auto-mask model",
             tooltip: "Preselected on new Auto-Mask nodes (nodes keep their own choice). " +
                 "A model that is not usable here is skipped.",
@@ -373,7 +373,7 @@ app.registerExtension({
             const missing = missingFor.get(m.key);
             return {
                 id: settingVisible(m.key),
-                category: ["XenoForge Inpaint Canvas", "Auto-mask models", m.label],
+                category: ["XenoForge", "Inpaint Canvas: Auto-mask models", m.label],
                 name: `Show ${m.label} in the model dropdown`,
                 type: "boolean",
                 defaultValue: m.visible,
