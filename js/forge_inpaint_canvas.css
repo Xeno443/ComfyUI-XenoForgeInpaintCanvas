@@ -269,6 +269,10 @@
 .fic-root .fic-mask {
     position: absolute;
     user-select: none;
+    /* Size set by ImageArea.layout. Newer frontends cap every <img> at 100 %
+       of its parent (Tailwind reset), which squeezed the zoomed image. */
+    max-width: none;
+    max-height: none;
 }
 
 .fic-root .fic-image:not([src]) {
