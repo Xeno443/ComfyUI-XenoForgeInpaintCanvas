@@ -30,6 +30,8 @@ What this pack adds on top of standard ComfyUI:
 - **Forge-style saving** - Forge's folders and file names
   (`img2img-images/<date>/00012-<seed>.png`) and Forge / A1111 generation
   info in the PNG.
+- **Upscale by button** - paste an image, set the scale, press the button,
+  copy it or send it to the canvas, all without running the workflow.
 - **No extra Python requirements, no model-specific code** - should work
   with any model ComfyUI can sample with; SDXL and Krea 2 example workflows
   are in ComfyUI's template browser.
@@ -42,8 +44,8 @@ button in the toolbar above it, or the node library).
 
 The inpaint nodes are in the category *image/inpaint*, XenoForge Prompt in
 *model/conditioning* (next to CLIP Text Encode), XenoForge Save Image in
-*image* (next to Save Image). Click a picture for the
-full size; each node also has a longer help page in ComfyUI (see above).
+*image* (next to Save Image), XenoForge Upscale in *image/upscaling*. Click a
+picture for the full size; each node also has a longer help page in ComfyUI (see above).
 
 ### XenoForge Inpaint Canvas
 
@@ -295,6 +297,21 @@ Inpaint Result) with the file name and size, *Save* (copies the image into
 `output/images/` for finished ones, as Forge's Save button), *Copy* and *Open
 folder* (shows the file in Explorer / Finder when ComfyUI runs on the same
 computer).
+
+### XenoForge Upscale
+
+<p align="center"><a href="images/XenoForge_Upscale.png"><img src="images/thumbs/XenoForge_Upscale.jpg" alt="XenoForge Upscale"></a></p>
+
+Scales an image up or down (0.1 to 4 times, Lanczos) at the push of a button,
+without a workflow run. Made for the step between two inpaint rounds: fix the
+large errors near the model's native size, scale the image up, then inpaint
+the details. Paste, drop or load an image, set the scale, press
+*Scale image*, then copy the result or send it to the Inpaint Canvas. The bar
+shows the size before and after, live: yellow = not scaled yet, green = done. Scaling always starts from the original, so
+trying several values loses no quality. Width and height are rounded to a
+*multiple* (default 32, 0 = off) by cutting a few pixels at the edges, without
+stretching; the bar shows how many and on which side. In a workflow, the `image` output
+gives the scaled image when it runs; the button isn't needed for that.
 
 ## Example workflows
 

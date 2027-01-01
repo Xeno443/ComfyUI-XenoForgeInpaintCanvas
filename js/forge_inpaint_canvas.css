@@ -227,6 +227,25 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* Upscale: target size - yellow until scaled, then green. */
+.fic-root .fic-target {
+    flex-shrink: 0;
+    margin-left: -6px;
+    color: #f5c542;
+    font-variant-numeric: tabular-nums;
+}
+
+.fic-root .fic-target.fic-done {
+    color: #5fce6b;
+}
+
+/* Upscale: pixels cut to reach the multiple ("H -22"). */
+.fic-root .fic-cut {
+    flex-shrink: 0;
+    color: #f5c542;
+    font-variant-numeric: tabular-nums;
+}
+
 /* Inpaint Result: "Result not applied yet" (until sent back). */
 .fic-root .fic-pending {
     min-width: 0;

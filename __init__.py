@@ -11,6 +11,7 @@ from .result_node import XenoForgeInpaintResult
 from .inpaint_steps import XenoForgeInpaintSteps
 from .prompt_node import XenoForgePrompt
 from .save_node import XenoForgeSaveImage
+from .upscale_node import XenoForgeUpscale  # (also registers its server route)
 from .automask import routes as _automask_routes  # noqa: F401  (registers the server routes)
 from . import cleanup as _cleanup_route  # noqa: F401  (registers the cleanup route)
 from . import prompt_tags as _prompt_tag_routes  # noqa: F401  (registers the tag list routes)
@@ -22,7 +23,7 @@ WEB_DIRECTORY = "./js"
 class XenoForgeInpaintCanvasExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[io.ComfyNode]]:
-        return [XenoForgeInpaintCanvas, XenoForgeInpaintCanvasAutoMask, XenoForgeInpaintSizeFromMask, XenoForgeInpaintPrepare, XenoForgeInpaintMerge, XenoForgeInpaintSteps, XenoForgeInpaintResult, XenoForgePrompt, XenoForgeSaveImage]
+        return [XenoForgeInpaintCanvas, XenoForgeInpaintCanvasAutoMask, XenoForgeInpaintSizeFromMask, XenoForgeInpaintPrepare, XenoForgeInpaintMerge, XenoForgeInpaintSteps, XenoForgeInpaintResult, XenoForgePrompt, XenoForgeSaveImage, XenoForgeUpscale]
 
 
 async def comfy_entrypoint() -> XenoForgeInpaintCanvasExtension:

@@ -505,7 +505,7 @@ function cleanupSettings() {
 // pointer event: the canvas used last).
 function onSendButton(node, event) {
     const ref = nodeImageRef(node);
-    if (!ref) return toast("warn", "This node shows no image yet - run the workflow first.");
+    if (!ref) return toast("warn", node.ficNoImageText ?? "This node shows no image yet - run the workflow first.");
     const { direct, ordered } = resolveTargets(node);
     if (!ordered.length) return toast("warn", "No XenoForge Inpaint Canvas node in this workflow.");
     if (direct) return sendTo(direct, ref, node);
@@ -1938,6 +1938,7 @@ const WIDGET_ONLY_INPUTS = {
     XenoForgeInpaintPrepare: ["grey_paste_back"],
     XenoForgePrompt: ["prompt", "separator", "used_outputs"],
     XenoForgeSaveImage: ["calculate_hash", "date_folder", "name_style", "forge_metadata"],
+    XenoForgeUpscale: ["image"],
 };
 
 function dropWidgetSockets(node, names) {
@@ -2013,4 +2014,4 @@ export function registerEditorClass(nodeClass, EditorClass) {
     editorClasses.set(nodeClass, EditorClass);
 }
 
-export { CanvasEditor, ImageArea, el, iconButton, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton, bindRequireMaskWidget, upstreamCanvasImage, setSendPending };
+export { CanvasEditor, ImageArea, el, iconButton, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton, bindRequireMaskWidget, upstreamCanvasImage, setSendPending, uploadBlob, canvasToBlob, viewUrl, loadImageElement };
