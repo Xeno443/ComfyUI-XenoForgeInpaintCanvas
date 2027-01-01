@@ -30,8 +30,9 @@ What this pack adds on top of standard ComfyUI:
 - **Forge-style saving** - Forge's folders and file names
   (`img2img-images/<date>/00012-<seed>.png`) and Forge / A1111 generation
   info in the PNG.
-- **Upscale by button** - paste an image, set the scale, press the button,
-  copy it or send it to the canvas, all without running the workflow.
+- **Upscale by button** - paste an image, pick Lanczos or an upscale model,
+  set the scale, press the button, copy it or send it to the canvas, all
+  without running the workflow.
 - **No extra Python requirements, no model-specific code** - should work
   with any model ComfyUI can sample with; SDXL and Krea 2 example workflows
   are in ComfyUI's template browser.
@@ -302,16 +303,26 @@ computer).
 
 <p align="center"><a href="images/XenoForge_Upscale.png"><img src="images/thumbs/XenoForge_Upscale.jpg" alt="XenoForge Upscale"></a></p>
 
-Scales an image up or down (0.1 to 4 times, Lanczos) at the push of a button,
-without a workflow run. Made for the step between two inpaint rounds: fix the
-large errors near the model's native size, scale the image up, then inpaint
-the details. Paste, drop or load an image, set the scale, press
-*Scale image*, then copy the result or send it to the Inpaint Canvas. The bar
-shows the size before and after, live: yellow = not scaled yet, green = done. Scaling always starts from the original, so
-trying several values loses no quality. Width and height are rounded to a
+Scales an image up or down (0.1 to 4 times) at the push of a button, with
+Lanczos or an upscale model from `models/upscale_models/`. Use it in a
+workflow to upscale an image without having to run the whole workflow.
+
+Paste, drop or load an image, set the scale, press *Scale image*, then copy
+the result or send it to the Inpaint Canvas. The bar shows the size before and
+after, live: yellow = not scaled yet, green = done. Every press scales the
+original again, not the image shown; to scale a result further, make it the
+new original with *Apply* in the bar. Width and height are rounded to a
 *multiple* (default 32, 0 = off) by cutting a few pixels at the edges, without
-stretching; the bar shows how many and on which side. In a workflow, the `image` output
-gives the scaled image when it runs; the button isn't needed for that.
+stretching; the bar shows how many and on which side.
+
+It works in parallel to the workflow: a run never scales anything. Like Load
+Image, the `image` output hands out the image the node shows - the scaled one,
+or the original if you haven't scaled it.
+
+An upscale model always runs at its own factor (e.g. 4x), then Lanczos brings
+the result to the size you set. The button sends it to ComfyUI's queue as a
+small job of its own: it waits for a running workflow, shows its progress in
+the bar and can be cancelled like any job.
 
 ## Example workflows
 
