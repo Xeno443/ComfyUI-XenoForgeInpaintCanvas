@@ -114,6 +114,24 @@ def _scale_to_input(path, scale, multiple):
     return {"image": save_to_input(out), "width": out.width, "height": out.height}
 
 
+def input_path(ref, temp=False):
+    """Annotated ref from the browser -> path of an existing file in input/
+    (where the nodes upload their images), with `temp` also in temp/; else None."""
+    if not isinstance(ref, str):
+        return None
+    if ref.strip().endswith("[input]"):
+        root = folder_paths.get_input_directory()
+    elif temp and ref.strip().endswith("[temp]"):
+        root = folder_paths.get_temp_directory()
+    else:
+        return None
+    try:
+        path = _path(ref)
+    except ValueError:  # newer ComfyUI: a path outside the folder
+        return None
+    return path if path and _inside(os.path.abspath(root), os.path.abspath(path)) and os.path.isfile(path) else None
+
+
 def _error(status, message):
     return web.json_response({"error": message}, status=status)
 
@@ -129,15 +147,9 @@ async def post_scale(request):
         return _error(400, f"scale must be {SCALE_MIN:g} to {SCALE_MAX:g}")
     if not 0 <= multiple <= MULTIPLE_MAX:
         return _error(400, f"multiple must be 0 to {MULTIPLE_MAX}")
-    # Only files in input/ (where the node uploads its image).
-    if not isinstance(ref, str) or not ref.strip().endswith("[input]"):
-        return _error(400, "image must be in input/")
-    try:
-        path = _path(ref)
-    except ValueError:  # newer ComfyUI: a path outside the folder
-        path = None
-    if not path or not _inside(os.path.abspath(folder_paths.get_input_directory()), os.path.abspath(path)) or not os.path.isfile(path):
-        return _error(404, f"image not found: {ref}")
+    path = input_path(ref)
+    if not path:
+        return _error(404, f"image not found in input/: {ref}")
     try:
         return web.json_response(await asyncio.to_thread(_scale_to_input, path, scale, multiple))
     except ValueError as e:
@@ -165,7 +177,7 @@ class XenoForgeUpscale(io.ComfyNode):
                 # For the button only, see the module text.
                 io.Combo.Input("upscale_method", options=[LANCZOS] + folder_paths.get_filename_list(MODEL_FOLDER), default=LANCZOS, optional=True,
                                tooltip="lanczos: fast, adds no detail. Or an upscale model from models/upscale_models: runs at its own factor (e.g. 4x), then Lanczos to the size set here"),
-                io.Float.Input("scale", default=2.0, min=SCALE_MIN, max=SCALE_MAX, step=0.05, round=0.01, optional=True,
+                io.Float.Input("scale", default=2.0, min=SCALE_MIN, max=SCALE_MAX, step=0.05, round=0.05, optional=True,
                                display_mode=io.NumberDisplay.slider,
                                tooltip="Size factor, always from the original image: 2 = twice as wide and high, below 1 = smaller"),
                 io.Int.Input("multiple", default=32, min=0, max=MULTIPLE_MAX, step=8, optional=True,

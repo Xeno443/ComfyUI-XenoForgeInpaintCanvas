@@ -26,6 +26,15 @@ Third-party code in automask/birefnet_v2/ keeps its own licenses:
 BiRefNet-V2 model code (MIT, see automask/birefnet_v2/LICENSE) and an extract
 of timm (Apache License 2.0, see automask/birefnet_v2/NOTICE).
 
+The networks in controlnet_lines.py follow these projects, whose weights they load:
+- Informative Drawings, MIT License (text above), Copyright (c) 2022 Caroline Chan
+  (https://github.com/carolineec/informative-drawings)
+- Anime2Sketch, MIT License (text above), Copyright (c) 2021 Xiaoyu Xiang
+  (https://github.com/Mukosame/Anime2Sketch)
+- ControlNetHED by Lvmin Zhang, Apache License 2.0
+  (https://github.com/lllyasviel/ControlNet, text in automask/birefnet_v2/NOTICE or at
+  http://www.apache.org/licenses/LICENSE-2.0); rewritten and shortened here
+
 The toolbar icons in js/forge_inpaint_canvas.js are from Lucide
 (https://lucide.dev), under the ISC License:
 

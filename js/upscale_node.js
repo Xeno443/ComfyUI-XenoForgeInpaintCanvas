@@ -2,7 +2,7 @@
 // Copy, Center, Maximize from ImageInputArea) and a "Scale image"
 // button that works in parallel to the workflow: Lanczos through the server
 // route in upscale_node.py, upscale models as a small job of their own in
-// ComfyUI's queue (runJob). A workflow run only outputs the image shown.
+// ComfyUI's queue (side_job.js). A workflow run only outputs the image shown.
 //
 // Original (widget value) and scaled image (hidden `result` input) are both
 // files in input/xenoforge-inpaint-canvas/, named as the canvas' images, so
@@ -14,6 +14,7 @@ import {
     el, iconButton, addUiWidget, addSendButton, setSendPending, uploadBlob, viewUrl, loadImageElement,
 } from "./forge_inpaint_canvas.js";
 import { ImageInputArea, addRunButton, toPng } from "./image_input_area.js";
+import { runJob, Cancelled } from "./side_job.js";
 
 const NODE_CLASS = "XenoForgeUpscale";
 const WIDGET_TYPE = "XENOFORGE_UPSCALE";
@@ -47,14 +48,6 @@ const LANCZOS = "lanczos";
 // Not numbers: can't be taken for nodes of the open workflow.
 const JOB = { load: "xf-upscale-load", model: "xf-upscale-model", up: "xf-upscale-run", fit: "xf-upscale-fit", out: "xf-upscale-out" };
 
-class Cancelled extends Error {}
-
-function jobError(err) {
-    const r = err?.response; // the server refused the job, e.g. the model file is gone
-    const node = Object.values(r?.node_errors ?? {})[0]?.errors?.[0];
-    return new Error(node ? [node.message, node.details].filter(Boolean).join(": ") : r?.error?.message || err?.message || String(err));
-}
-
 // Core nodes only: the model at its own factor, then Lanczos to the target
 // size; "center" cuts evenly what is too long on one side.
 const upscaleJob = (image, model, size) => ({
@@ -64,74 +57,6 @@ const upscaleJob = (image, model, size) => ({
     [JOB.fit]: { class_type: "ImageScale", inputs: { image: [JOB.up, 0], upscale_method: LANCZOS, width: size.w, height: size.h, crop: "center" } },
     [JOB.out]: { class_type: "PreviewImage", inputs: { images: [JOB.fit, 0] } },
 });
-
-// Queues a job next in line. It has its own workflow id, so its events don't
-// touch the open workflow. Resolves with the preview file; rejects on an
-// error, or Cancelled. onState gets short texts for the bar.
-function runJob(output, onState) {
-    return new Promise((resolve, reject) => {
-        let id = null;
-        let images = null;
-        let checking = false;
-        const early = []; // events that come before the job's id is known
-        const end = (fn, value) => {
-            for (const name of EVENTS) api.removeEventListener(name, onEvent);
-            fn(value);
-        };
-        const finish = () => (images?.length ? end(resolve, images[0]) : end(reject, new Error("no image came back")));
-        const handle = (type, d) => {
-            if (type === "status" || type === "reconnected") return check();
-            if (d?.prompt_id !== id) return;
-            if (type === "execution_start") onState("scaling...");
-            else if (type === "progress_state") {
-                // The tiles are the only step here that counts beyond 1.
-                const s = Object.values(d.nodes ?? {}).find((n) => n.state === "running" && n.max > 1);
-                if (s) onState(`scaling ${Math.round((100 * s.value) / s.max)} %`);
-            } else if (type === "executed" && d.node === JOB.out) images = d.output?.images;
-            else if (type === "execution_success") finish();
-            else if (type === "execution_error") end(reject, new Error(d.exception_message?.trim() || "the job failed"));
-            else if (type === "execution_interrupted") end(reject, new Cancelled());
-        };
-        // No event comes when a waiting job is removed from the queue, or for
-        // what happened while the connection was lost: look it up.
-        const check = async () => {
-            if (checking) return;
-            checking = true;
-            try {
-                const q = await (await api.fetchApi("/queue")).json();
-                if ([...(q.queue_running ?? []), ...(q.queue_pending ?? [])].some((job) => job[1] === id)) return;
-                const h = (await (await api.fetchApi(`/history/${id}`)).json())[id];
-                if (!h) return end(reject, new Cancelled());
-                images = h.outputs?.[JOB.out]?.images ?? images;
-                if (images?.length) return finish();
-                const messages = h.status?.messages ?? [];
-                if (messages.some(([type]) => type === "execution_interrupted")) return end(reject, new Cancelled());
-                const error = messages.find(([type]) => type === "execution_error")?.[1]?.exception_message;
-                end(reject, new Error(error?.trim() || "the job failed"));
-            } catch {
-                // server not reachable: the next status / reconnected event checks again
-            } finally {
-                checking = false;
-            }
-        };
-        function onEvent(e) {
-            if (id === null) early.push([e.type, e.detail]);
-            else handle(e.type, e.detail);
-        }
-        const EVENTS = ["execution_start", "progress_state", "executed", "execution_success", "execution_error",
-            "execution_interrupted", "status", "reconnected"];
-        for (const name of EVENTS) api.addEventListener(name, onEvent);
-        const workflow = {
-            id: crypto.randomUUID?.() ?? "b7c5f0f2-3c1e-4d52-9d0a-5a8f6f1c2e77", // randomUUID: localhost / https only
-            revision: 0, last_node_id: 0, last_link_id: 0, nodes: [], links: [], groups: [], config: {}, extra: {}, version: 0.4,
-        };
-        onState("waiting in the queue...");
-        api.queuePrompt(-1, { output, workflow }).then((r) => {
-            id = r.prompt_id;
-            for (const [type, d] of early) handle(type, d);
-        }).catch((err) => end(reject, jobError(err)));
-    });
-}
 
 class UpscaleView extends ImageInputArea {
     buildDom() {
@@ -314,7 +239,8 @@ class UpscaleView extends ImageInputArea {
     async scaleByJob() {
         const size = targetSize(this.source.w, this.source.h, this.scale(), this.multiple());
         const job = upscaleJob(this.ref, this.method(), size);
-        const file = await runJob(job, (text) => this.setStatus(text, false, true));
+        const texts = { out: JOB.out, running: "scaling...", progress: (percent) => `scaling ${percent} %` };
+        const file = await runJob(job, texts, (text) => this.setStatus(text, false, true));
         // From temp/ to input/. Re-encoded: Preview Image writes the job into
         // the PNG.
         const params = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder ?? "", type: file.type ?? "temp" });

@@ -109,6 +109,32 @@ def _repo_dir_path(m):
     return d
 
 
+def download(label, url, dest, algo, expected, progress=None):
+    """Downloads url to dest (blocking), checks it and returns dest.
+    progress(bytes done, bytes in total or 0) may raise to cancel."""
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    part = dest + ".part"
+    logging.info(f"{TAG} downloading {label}: {url} -> {dest}")
+    digest = hashlib.new(algo)
+    try:
+        with urllib.request.urlopen(url, timeout=60) as res, open(part, "wb") as f:
+            done, total = 0, int(res.headers.get("Content-Length") or 0)
+            while chunk := res.read(1 << 20):
+                digest.update(chunk)
+                f.write(chunk)
+                done += len(chunk)
+                if progress:
+                    progress(done, total)
+        if expected and digest.hexdigest() != expected:
+            raise RuntimeError(f"checksum mismatch for {os.path.basename(dest)} (download corrupted?)")
+        os.replace(part, dest)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+    logging.info(f"{TAG} saved {dest}")
+    return dest
+
+
 def weights_path(key):
     """Path of a model's weights file (BiRefNet-V2: its folder); downloads it
     on first use (blocking)."""
@@ -119,23 +145,6 @@ def weights_path(key):
     if path:
         return path
 
-    target_dir = folder_paths.get_folder_paths(m["folder"])[0]
-    os.makedirs(target_dir, exist_ok=True)
-    dest = os.path.join(target_dir, m["file"])
-    part = dest + ".part"
-    logging.info(f"{TAG} downloading {m['label']} weights: {m['url']} -> {dest}")
+    dest = os.path.join(folder_paths.get_folder_paths(m["folder"])[0], m["file"])
     algo, expected = ("sha256", m["sha256"]) if m.get("sha256") else ("md5", m.get("md5"))
-    digest = hashlib.new(algo)
-    try:
-        with urllib.request.urlopen(m["url"], timeout=60) as res, open(part, "wb") as f:
-            while chunk := res.read(1 << 20):
-                digest.update(chunk)
-                f.write(chunk)
-        if expected and digest.hexdigest() != expected:
-            raise RuntimeError(f"checksum mismatch for {m['file']} (download corrupted?)")
-        os.replace(part, dest)
-    finally:
-        if os.path.exists(part):
-            os.remove(part)
-    logging.info(f"{TAG} saved {dest}")
-    return dest
+    return download(f"{m['label']} weights", m["url"], dest, algo, expected)

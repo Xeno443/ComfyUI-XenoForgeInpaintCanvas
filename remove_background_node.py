@@ -24,15 +24,13 @@ import torch
 from aiohttp import web
 from PIL import Image, ImageOps
 
-import folder_paths
 import node_helpers
 from comfy_api.latest import io
 from server import PromptServer
 
 from .automask import models
 from .canvas_node import _file_hash, _path
-from .save_node import _inside
-from .upscale_node import save_to_input
+from .upscale_node import input_path, save_to_input
 
 TAG = "[XenoForge Remove Background]"
 DISPLAY_NAME = "XenoForge Remove Background"
@@ -152,15 +150,9 @@ async def post_remove(request):
     missing = models.missing_package(key)
     if missing:
         return _error(400, f"{models.MODELS[key]['label']} needs the Python package {missing} (not installed)")
-    # Only files in input/ (where the node uploads its image).
-    if not isinstance(ref, str) or not ref.strip().endswith("[input]"):
-        return _error(400, "image must be in input/")
-    try:
-        path = _path(ref)
-    except ValueError:  # newer ComfyUI: a path outside the folder
-        path = None
-    if not path or not _inside(os.path.abspath(folder_paths.get_input_directory()), os.path.abspath(path)) or not os.path.isfile(path):
-        return _error(404, f"image not found: {ref}")
+    path = input_path(ref)
+    if not path:
+        return _error(404, f"image not found in input/: {ref}")
     try:
         return web.json_response(await asyncio.to_thread(_remove, path, key, threshold, clean_up))
     except ValueError as e:
