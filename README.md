@@ -33,6 +33,8 @@ What this pack adds on top of standard ComfyUI:
 - **Upscale by button** - paste an image, pick Lanczos or an upscale model,
   set the scale, press the button, copy it or send it to the canvas, all
   without running the workflow.
+- **Lock the view** - stops the mouse wheel from zooming the workflow by accident
+  while you paint.
 - **No extra Python requirements, no model-specific code** - should work
   with any model ComfyUI can sample with; SDXL and Krea 2 example workflows
   are in ComfyUI's template browser.
@@ -45,8 +47,8 @@ button in the toolbar above it, or the node library).
 
 The inpaint nodes are in the category *image/inpaint*, XenoForge Prompt in
 *model/conditioning* (next to CLIP Text Encode), XenoForge Save Image in
-*image* (next to Save Image), XenoForge Upscale in *image/upscaling*. Click a
-picture for the full size; each node also has a longer help page in ComfyUI (see above).
+*image* (next to Save Image), XenoForge Upscale in *image/upscaling*,
+XenoForge Lock View in *utils*. Click a picture for the full size; each node also has a longer help page in ComfyUI (see above).
 
 ### XenoForge Inpaint Canvas
 
@@ -323,6 +325,17 @@ An upscale model always runs at its own factor (e.g. 4x), then Lanczos brings
 the result to the size you set. The button sends it to ComfyUI's queue as a
 small job of its own: it waits for a running workflow, shows its progress in
 the bar and can be cancelled like any job.
+
+### XenoForge Lock View
+
+<p align="center"><a href="images/XenoForge_Lock.png"><img src="images/thumbs/XenoForge_Lock.jpg" alt="XenoForge Lock View"></a></p>
+
+Two buttons that lock and unlock zoom and position of the workflow, so the
+mouse wheel can't zoom it by accident while you work in an image area. Nodes
+stay usable, and the images inside the nodes still zoom and pan.
+
+The lock isn't saved. Switching to another workflow or deleting the node
+unlocks.
 
 ## Example workflows
 
