@@ -95,9 +95,8 @@ def load_image(path):
     return torch.from_numpy(np.array(img).astype(np.float32) / 255.0)[None,]
 
 
-def _scale_to_input(path, scale, multiple):
-    image = scale_image(load_image(path), scale, multiple)[0]
-    out = Image.fromarray((image.numpy() * 255.0).round().astype(np.uint8))
+def save_to_input(out):
+    """PIL image -> PNG in the canvas' input folder; its annotated ref."""
     folder = os.path.join(folder_paths.get_input_directory(), SUBFOLDER)
     os.makedirs(folder, exist_ok=True)
     # Named as the frontend's uploads, so "Clean up canvas files" covers it.
@@ -106,7 +105,13 @@ def _scale_to_input(path, scale, multiple):
         stamp += 1
     name = f"image-{stamp}.png"
     out.save(os.path.join(folder, name), compress_level=1)
-    return {"image": f"{SUBFOLDER}/{name} [input]", "width": out.width, "height": out.height}
+    return f"{SUBFOLDER}/{name} [input]"
+
+
+def _scale_to_input(path, scale, multiple):
+    image = scale_image(load_image(path), scale, multiple)[0]
+    out = Image.fromarray((image.numpy() * 255.0).round().astype(np.uint8))
+    return {"image": save_to_input(out), "width": out.width, "height": out.height}
 
 
 def _error(status, message):

@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-xenoforge-inpaint-canvas"
-description = "A Forge-style inpaint canvas inside a node: paint the mask right in the workflow, paint-bucket fill, one-click send-to from any image node, and character / background auto-masking. Plus a prompt node with switchable blocks and tag autocomplete, Save Image with Forge's folders, file names and metadata, and an upscale node (Lanczos or upscale models) that works by button without a run."
-version = "0.6.10"
+description = "A Forge-style inpaint canvas inside a node: paint the mask right in the workflow, paint-bucket fill, one-click send-to from any image node, and character / background auto-masking. Plus a prompt node with switchable blocks and tag autocomplete, Save Image with Forge's folders, file names and metadata, and nodes for upscaling (Lanczos or upscale models) and background removal that work by button without a run."
+version = "0.6.11"
 license = { file = "LICENSE" }
 dependencies = []
 

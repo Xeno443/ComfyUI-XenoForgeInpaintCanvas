@@ -1,5 +1,5 @@
 // XenoForge Upscale, frontend: an image area (paste, drop, load; zoom, pan,
-// Copy, Center, Maximize from the canvas' ImageArea) and a "Scale image"
+// Copy, Center, Maximize from ImageInputArea) and a "Scale image"
 // button that works in parallel to the workflow: Lanczos through the server
 // route in upscale_node.py, upscale models as a small job of their own in
 // ComfyUI's queue (runJob). A workflow run only outputs the image shown.
@@ -11,8 +11,9 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import {
-    el, iconButton, ImageArea, addUiWidget, addSendButton, setSendPending, uploadBlob, canvasToBlob, viewUrl, loadImageElement,
+    el, iconButton, addUiWidget, addSendButton, setSendPending, uploadBlob, viewUrl, loadImageElement,
 } from "./forge_inpaint_canvas.js";
+import { ImageInputArea, addRunButton, toPng } from "./image_input_area.js";
 
 const NODE_CLASS = "XenoForgeUpscale";
 const WIDGET_TYPE = "XENOFORGE_UPSCALE";
@@ -38,18 +39,6 @@ function cutPixels(w, h, t, scale, multiple, model = false) {
     if (!model && scale === 1 && w >= t.w && h >= t.h) return { w: w - t.w, h: h - t.h };
     const f = Math.max(t.w / w, t.h / h);
     return { w: Math.max(t.w, Math.floor(w * f + 0.5)) - t.w, h: Math.max(t.h, Math.floor(h * f + 0.5)) - t.h };
-}
-const imageFileOf = (files) => [...(files || [])].find((f) => f.type.startsWith("image/"));
-
-// Any image file -> PNG blob (rotation from the file applied, no metadata).
-async function toPng(file) {
-    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const c = document.createElement("canvas");
-    c.width = bitmap.width;
-    c.height = bitmap.height;
-    c.getContext("2d").drawImage(bitmap, 0, 0);
-    bitmap.close();
-    return { blob: await canvasToBlob(c), w: c.width, h: c.height };
 }
 
 // ----- the job for an upscale model -----
@@ -144,20 +133,7 @@ function runJob(output, onState) {
     });
 }
 
-class UpscaleView extends ImageArea {
-    constructor(node) {
-        super();
-        this.node = node;
-        this.ref = ""; // uploaded original (widget value)
-        this.source = null; // { w, h } of the original
-        this.result = null; // scaled image shown: { ref, width, height, settings }, or null
-        this.upload = null; // running upload
-        this.token = 0; // a newer image replaces what is still loading / scaling
-        this.busy = false;
-        this.objectUrl = null;
-        this.buildDom();
-    }
-
+class UpscaleView extends ImageInputArea {
     buildDom() {
         this.fileInput = el("input", { type: "file", accept: "image/*", class: "fic-file" });
         this.image = el("img", { class: "fic-image", draggable: "false" });
@@ -180,52 +156,6 @@ class UpscaleView extends ImageArea {
         this.bindViewEvents();
     }
 
-    bindEvents() {
-        const { root, stage, focusEl } = this;
-        // Keep pointer / menu events away from the workflow area.
-        for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "dblclick"]) {
-            root.addEventListener(type, (e) => e.stopPropagation());
-        }
-        root.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); });
-        // Clicks leave the focus in the sink (paste, keys, wheel).
-        root.addEventListener("mousedown", (e) => e.preventDefault());
-        const isField = (a) => a && a !== focusEl && (["INPUT", "TEXTAREA"].includes(a.tagName) || a.isContentEditable);
-        root.addEventListener("pointerenter", () => { if (!isField(document.activeElement)) focusEl.focus({ preventScroll: true }); });
-        stage.addEventListener("pointerdown", () => focusEl.focus({ preventScroll: true }));
-        root.addEventListener("pointerleave", () => {
-            if (!this.pan && !this.isMaximized() && document.activeElement === focusEl) focusEl.blur();
-        });
-        root.addEventListener("keydown", (e) => {
-            const k = e.key.toLowerCase();
-            const mod = e.ctrlKey || e.metaKey;
-            if (this.handleViewKey(e)) {
-                e.preventDefault();
-                e.stopPropagation();
-            } else if ((!mod && !e.altKey && /^[a-z]$/.test(k)) || k === "delete" || k === "backspace" || (mod && ["v", "x", "a"].includes(k))) {
-                e.stopPropagation(); // not ComfyUI's; no preventDefault: the browser must still fire paste
-            }
-        });
-        root.addEventListener("paste", (e) => {
-            e.stopPropagation();
-            const file = imageFileOf(e.clipboardData?.files);
-            if (!file) return this.flashStatus("No image in the clipboard", true);
-            e.preventDefault();
-            this.loadFile(file);
-        });
-        root.addEventListener("dragover", (e) => { e.preventDefault(); e.stopPropagation(); });
-        root.addEventListener("drop", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            const file = imageFileOf(e.dataTransfer?.files);
-            if (file) this.loadFile(file);
-        });
-        this.fileInput.addEventListener("change", () => {
-            const file = this.fileInput.files?.[0];
-            this.fileInput.value = "";
-            if (file) this.loadFile(file);
-        });
-    }
-
     // ----- ImageArea hooks -----
 
     contentSize() {
@@ -238,7 +168,6 @@ class UpscaleView extends ImageArea {
 
     // ----- settings -----
 
-    widgetValue(name) { return this.node.widgets?.find((w) => w.name === name)?.value; }
     scale() { return Number(Number(this.widgetValue("scale") ?? 2).toFixed(2)); }
     method() { return this.widgetValue("upscale_method") ?? "lanczos"; }
     multiple() { return Math.round(Number(this.widgetValue("multiple") ?? 32)); }
@@ -281,11 +210,6 @@ class UpscaleView extends ImageArea {
 
     // ----- image in -----
 
-    dropObjectUrl() {
-        if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
-        this.objectUrl = null;
-    }
-
     // The scaled image (null = none), also in the saved inputs: a workflow run
     // outputs it.
     setResult(r) {
@@ -306,42 +230,7 @@ class UpscaleView extends ImageArea {
         this.updateSizes();
     }
 
-    // Re-encoded as PNG (rotation from the file applied) and uploaded, as the
-    // canvas does.
-    async loadFile(file) {
-        const token = ++this.token;
-        let upload = null;
-        try {
-            const { blob, w, h } = await toPng(file);
-            if (token !== this.token) return;
-            this.dropObjectUrl();
-            this.objectUrl = URL.createObjectURL(blob);
-            this.ref = "";
-            this.showSource(this.objectUrl, w, h);
-            setSendPending(this.node, false);
-            upload = uploadBlob(blob, `image-${Date.now()}.png`);
-            this.upload = upload;
-            const ref = await upload;
-            if (token !== this.token) return;
-            this.ref = ref;
-            this.node.setDirtyCanvas?.(true, true);
-            app.graph?.change?.();
-        } catch (err) {
-            if (token === this.token) this.flashStatus(`Image load failed: ${err.message}`, true);
-        } finally {
-            if (upload && this.upload === upload) this.upload = null;
-        }
-    }
-
-    // Widget value set: workflow loaded, ComfyUI's undo, tab switch. Shown a
-    // moment later, when the other saved values are there too.
-    setValue(v) {
-        const ref = typeof v === "string" ? v : "";
-        if (ref === this.ref) return;
-        this.ref = ref;
-        const token = ++this.token;
-        setTimeout(() => { if (token === this.token) this.restore(token); }, 0);
-    }
+    onNewImage() { setSendPending(this.node, false); }
 
     async restore(token) {
         if (!this.ref) return this.empty();
@@ -372,23 +261,6 @@ class UpscaleView extends ImageArea {
         this.resetView();
     }
 
-    // Node menu "Clear image".
-    clear() {
-        this.token++;
-        this.upload = null;
-        this.ref = "";
-        this.empty();
-        setSendPending(this.node, false);
-        this.node.setDirtyCanvas?.(true, true);
-        app.graph?.change?.();
-    }
-
-    // Queued value: wait for a running upload.
-    async serialize() {
-        if (this.upload) await this.upload.catch(() => {});
-        return this.ref;
-    }
-
     // ----- scaling -----
 
     showResult(img, r) {
@@ -396,14 +268,6 @@ class UpscaleView extends ImageArea {
         this.setResult(r);
         this.resetView();
         this.updateSizes();
-    }
-
-    // A change of the saved values as one step for ComfyUI's undo.
-    change(fn) {
-        const graph = this.node.graph;
-        graph?.beforeChange?.();
-        try { fn(); } finally { graph?.afterChange?.(); }
-        this.node.setDirtyCanvas?.(true, true);
     }
 
     async run() {
@@ -502,7 +366,7 @@ app.registerExtension({
         if (node.constructor?.comfyClass !== NODE_CLASS) return;
         const view = views.get(node);
         if (!view) return;
-        addUiWidget(node, "button", "Scale image", null, () => view.run());
+        addRunButton(node, "Scale image", () => view.run());
         node.ficImageRef = () => view.currentRef();
         node.ficNoImageText = "This node has no image yet - paste, drop or load one.";
         addSendButton(node);

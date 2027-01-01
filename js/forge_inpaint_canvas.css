@@ -298,6 +298,12 @@
     display: none;
 }
 
+/* Remove Background: behind the image, shows through where it is transparent. */
+.fic-root .fic-checker {
+    position: absolute;
+    background: repeating-conic-gradient(#8c8c8c 0% 25%, #6e6e6e 0% 50%) 0 0 / 20px 20px;
+}
+
 .fic-root .fic-mask {
     touch-action: none;
     cursor: none;

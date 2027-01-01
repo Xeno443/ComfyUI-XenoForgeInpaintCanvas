@@ -33,6 +33,8 @@ What this pack adds on top of standard ComfyUI:
 - **Upscale by button** - paste an image, pick Lanczos or an upscale model,
   set the scale, press the button, copy it or send it to the canvas, all
   without running the workflow.
+- **Remove the background by button** - paste an image, press the button, copy
+  the cut-out with transparency, also without running the workflow.
 - **Lock the view** - stops the mouse wheel from zooming the workflow by accident
   while you paint.
 - **No extra Python requirements, no model-specific code** - should work
@@ -48,7 +50,7 @@ button in the toolbar above it, or the node library).
 The inpaint nodes are in the category *image/inpaint*, XenoForge Prompt in
 *model/conditioning* (next to CLIP Text Encode), XenoForge Save Image in
 *image* (next to Save Image), XenoForge Upscale in *image/upscaling*,
-XenoForge Lock View in *utils*. Click a picture for the full size; each node also has a longer help page in ComfyUI (see above).
+XenoForge Remove Background in *image/background removal*, XenoForge Lock View in *utils*. Click a picture for the full size; each node also has a longer help page in ComfyUI (see above).
 
 ### XenoForge Inpaint Canvas
 
@@ -325,6 +327,29 @@ An upscale model always runs at its own factor (e.g. 4x), then Lanczos brings
 the result to the size you set. The button sends it to ComfyUI's queue as a
 small job of its own: it waits for a running workflow, shows its progress in
 the bar and can be cancelled like any job.
+
+### XenoForge Remove Background
+
+<p align="center"><a href="images/XenoForge_rembg.png"><img src="images/thumbs/XenoForge_rembg.jpg" alt="XenoForge Remove Background"></a></p>
+
+Cuts the subject out of an image at the push of a button; the background
+becomes transparent. Paste, drop or load an image, pick a model (the same as
+for the [auto-mask](#auto-mask)), press *Remove background*, then copy the
+result. Soft edges such as hair stay soft, and the old background color is
+taken out of them.
+
+*threshold* 0 (default) gives soft edges; higher values give hard edges and
+remove faint remains of the background.
+
+*clean_up* (default on) removes the faint haze models leave in the background
+and makes the subject fully opaque.
+
+*crop_to_subject* cuts off the empty area around the subject and can be
+switched after the removal; off, the cut-out keeps the size of the original.
+
+It works in parallel to the workflow: a run never removes anything, the node
+hands out the image it shows. The `image` output has transparency (Save Image
+writes a transparent PNG), `mask` is the subject.
 
 ### XenoForge Lock View
 

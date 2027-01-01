@@ -37,7 +37,9 @@ const MODEL_SETTINGS = [
 ];
 const SETTING_DEFAULT_MODEL = "XenoForgeInpaintCanvas.AutoMaskDefaultModel";
 const settingVisible = (key) => `XenoForgeInpaintCanvas.AutoMaskShow.${key}`;
-const amEditors = new Set(); // live auto-mask editors, for settings changes
+// Live views with a model list (here and remove_background_node.js: `node`,
+// fillModelList()), for settings changes.
+const amEditors = new Set();
 
 function getSetting(id, fallback) {
     const v = app.extensionManager?.setting?.get(id);
@@ -63,6 +65,30 @@ function getModels() {
     }
     return modelInfo;
 }
+
+// Usable models shown per the settings, plus the node's saved model even
+// if hidden (a workflow keeps working); none enabled -> all usable.
+// Models whose Python package is missing are never listed.
+function shownModels(info, saved) {
+    const known = new Map(MODEL_SETTINGS.map((m) => [m.key, m]));
+    const usable = info.models.filter((m) => m.available !== false);
+    let shown = usable.filter((m) => !known.has(m.key) || getSetting(settingVisible(m.key), known.get(m.key).visible));
+    if (!shown.length) shown = usable;
+    const savedModel = usable.find((m) => m.key === saved);
+    if (savedModel && !shown.includes(savedModel)) shown = [...shown, savedModel];
+    return shown;
+}
+
+// The node's saved model, else the default-model setting, else the first shown.
+function chosenModel(info, shownKeys, saved) {
+    const preferred = getSetting(SETTING_DEFAULT_MODEL, info.default);
+    const key = shownKeys.includes(saved) ? saved
+        : shownKeys.includes(preferred) ? preferred
+        : shownKeys[0];
+    return info.models.find((m) => m.key === key);
+}
+
+export { amEditors, getModels, shownModels, chosenModel };
 
 // ---------- mask processing on Uint8Array (0-255, w*h) ----------
 
@@ -193,18 +219,10 @@ class AutoMaskEditor extends CanvasEditor {
         }
     }
 
-    // Usable models shown per the settings, plus this node's saved model even
-    // if hidden (a workflow keeps working); none enabled -> all usable.
-    // Models whose Python package is missing are never listed.
     fillModelList() {
         if (!this.models) return;
-        const known = new Map(MODEL_SETTINGS.map((m) => [m.key, m]));
         const saved = this.getProp(PROP_MODEL);
-        const usable = this.models.models.filter((m) => m.available !== false);
-        let shown = usable.filter((m) => !known.has(m.key) || getSetting(settingVisible(m.key), known.get(m.key).visible));
-        if (!shown.length) shown = usable;
-        const savedModel = usable.find((m) => m.key === saved);
-        if (savedModel && !shown.includes(savedModel)) shown = [...shown, savedModel];
+        const shown = shownModels(this.models, saved);
         const savedMissing = this.models.models.find((m) => m.key === saved && m.available === false);
         if (savedMissing) {
             this.setAmStatus(`${savedMissing.label} needs the Python package ${savedMissing.missing} - using another model`);
@@ -216,15 +234,9 @@ class AutoMaskEditor extends CanvasEditor {
         this.applyModelChoice();
     }
 
-    // The node's saved model, else the default-model setting, else the first shown.
     applyModelChoice() {
         if (!this.models || !this.shownKeys || !this.modelWidget) return;
-        const saved = this.getProp(PROP_MODEL);
-        const preferred = getSetting(SETTING_DEFAULT_MODEL, this.models.default);
-        const key = this.shownKeys.includes(saved) ? saved
-            : this.shownKeys.includes(preferred) ? preferred
-            : this.shownKeys[0];
-        const model = this.models.models.find((m) => m.key === key);
+        const model = chosenModel(this.models, this.shownKeys, this.getProp(PROP_MODEL));
         this.modelWidget.value = model ? model.label : "";
         this.node.setDirtyCanvas?.(true, true);
     }

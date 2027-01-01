@@ -64,6 +64,12 @@ class CoreBiRefNetRunner:
     the run, back afterwards) instead of through its ModelPatcher: we run in a
     worker thread outside the queue (plan.md 3.5, model lifecycle)."""
 
+    # Newer ComfyUI no longer has these on the model object (they are fixed
+    # values in its encode_image).
+    SIZE = 1024
+    MEAN = [0.485, 0.456, 0.406]
+    STD = [0.229, 0.224, 0.225]
+
     def __init__(self, path):
         import comfy.bg_removal_model
 
@@ -86,7 +92,9 @@ class CoreBiRefNetRunner:
         bg.model.to(device)
         try:
             with torch.inference_mode():
-                pv = comfy.clip_model.clip_preprocess(x.to(device), size=bg.image_size, mean=bg.image_mean, std=bg.image_std, crop=False)
+                pv = comfy.clip_model.clip_preprocess(
+                    x.to(device), size=getattr(bg, "image_size", self.SIZE), mean=getattr(bg, "image_mean", self.MEAN),
+                    std=getattr(bg, "image_std", self.STD), crop=False)
                 out = bg.model(pixel_values=pv)
                 out = F.interpolate(out, size=(h, w), mode="bicubic", antialias=False)
                 pred = out.sigmoid()[0, 0].float().cpu().numpy()
