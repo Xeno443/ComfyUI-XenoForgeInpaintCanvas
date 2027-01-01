@@ -77,8 +77,10 @@ def _inside(root, path):
 
 
 class Graph:
-    def __init__(self, prompt):
+    def __init__(self, prompt, off_as_comments=False):
         self.nodes = prompt if isinstance(prompt, dict) else {}
+        # XenoForge Prompt: keep switched-off blocks as /* ... */.
+        self.off_as_comments = off_as_comments
 
     def node(self, nid):
         n = self.nodes.get(str(nid))
@@ -132,8 +134,8 @@ def _text(g, v, depth=0):
 
 def _xfp_prompt(g, nid, which, depth=0):
     """XenoForge Prompt's positive (which=0) or negative (1) text, rebuilt
-    from its queued blocks. None if its BASE input comes from a node that
-    can't be read."""
+    from its queued blocks (switched-off ones as comments, if wanted). None if
+    its BASE input comes from a node that can't be read."""
     inp = g.inputs(nid)
     state = parse_state(inp.get("prompt"))
     base = dict(state.get("base") or {})
@@ -144,7 +146,7 @@ def _xfp_prompt(g, nid, which, depth=0):
             return None
         base[key] = text
     sep = g.value(inp.get("separator", "\n"))
-    return build_prompts({**state, "base": base}, sep if isinstance(sep, str) else "\n")[which]
+    return build_prompts({**state, "base": base}, sep if isinstance(sep, str) else "\n", g.off_as_comments)[which]
 
 
 def _prompt_text(g, link, which, depth=0):
@@ -244,11 +246,11 @@ def model_hash(path, calculate):
     return digest[:10]
 
 
-def generation_info(prompt, unique_id, calculate_hash=False):
+def generation_info(prompt, unique_id, calculate_hash=False, off_as_comments=False):
     """{prompt, negative, steps, sampler, scheduler, cfg, seed, denoise,
     model, model_hash} - every value that could be read; missing ones are
     absent."""
-    g = Graph(prompt)
+    g = Graph(prompt, off_as_comments)
     images = g.inputs(unique_id).get("images")
     sampler = g.nearest(images, SAMPLERS)
     if sampler is None:
@@ -398,6 +400,7 @@ class XenoForgeSaveImage(io.ComfyNode):
                 io.Combo.Input("name_style", options=list(NAME_STYLES), default="number-seed", optional=True,
                                socketless=True, extra_dict={"hidden": True}),
                 io.Boolean.Input("forge_metadata", default=True, optional=True, socketless=True, extra_dict={"hidden": True}),
+                io.Boolean.Input("disabled_blocks", default=True, optional=True, socketless=True, extra_dict={"hidden": True}),
             ],
             outputs=[io.Image.Output("images", display_name="images")],
             hidden=[io.Hidden.prompt, io.Hidden.extra_pnginfo, io.Hidden.unique_id],
@@ -406,7 +409,7 @@ class XenoForgeSaveImage(io.ComfyNode):
 
     @classmethod
     def execute(cls, images, folder="img2img-images", calculate_hash=True, date_folder=True,
-                name_style="number-seed", forge_metadata=True) -> io.NodeOutput:
+                name_style="number-seed", forge_metadata=True, disabled_blocks=True) -> io.NodeOutput:
         path, subfolder = _target_dir(folder, date_folder is not False)
         style = name_style if name_style in NAME_STYLES else "number-seed"
         write_params = forge_metadata is not False and not args.disable_metadata
@@ -416,7 +419,8 @@ class XenoForgeSaveImage(io.ComfyNode):
         # seed / model. The model hash only when it is written.
         if write_params or style in ("number-seed", "number-seed-model"):
             try:
-                info = generation_info(prompt, cls.hidden.unique_id, write_params and calculate_hash is not False)
+                info = generation_info(prompt, cls.hidden.unique_id, write_params and calculate_hash is not False,
+                                       disabled_blocks is not False)
             except Exception as e:  # never stop the save because of metadata
                 logging.warning("%s generation info not read: %s", TAG, e)
                 info = {}

@@ -89,14 +89,35 @@ def clean_text(text):
     return COMMENT_RE.sub("", text).strip()
 
 
-def build_prompts(state, separator):
+def build_prompts(state, separator, off_as_comments=False):
+    """(positive, negative) text from BASE and the blocks that count.
+    `off_as_comments` (for Save Image's metadata, never for encoding) keeps
+    the other blocks in their place as /* ... */. Only white space goes around
+    them: with the comments removed, the separators are those of the encoded
+    text."""
     base = state.get("base") or {}
     blocks = [b for b in (state.get("blocks") or []) if isinstance(b, dict)]
     on = counting_blocks(blocks)
 
+    space = "\n" if "\n" in separator else " "
+
     def join(base_text, kind):
-        parts = [base_text or ""] + [b.get("text") or "" for b in blocks if b.get("kind", "pos") == kind and b.get("id") in on]
-        return separator.join(c for c in (clean_text(p) for p in parts) if c)
+        parts = [(base_text, True)] + [(b.get("text"), b.get("id") in on) for b in blocks if b.get("kind", "pos") == kind]
+        out, any_on = "", False
+        comments = []  # since the last part that counts
+        for text, counts in parts:
+            text = clean_text(text)
+            if not text:
+                continue
+            if counts:
+                out += (separator if any_on else "") + "".join(c + space for c in comments) + text
+                any_on, comments = True, []
+            elif off_as_comments:
+                # A stray */ in the text would end the comment early.
+                comments.append(f"/* {text.replace('*/', '* /')} */")
+        if comments:
+            out += (space if out else "") + space.join(comments)
+        return out
 
     return join(base.get("pos"), "pos"), join(base.get("neg"), "neg")
 

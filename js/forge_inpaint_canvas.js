@@ -1940,7 +1940,7 @@ const WIDGET_ONLY_INPUTS = {
     XenoForgeInpaintSizeFromMask: ["require_mask"],
     XenoForgeInpaintPrepare: ["grey_paste_back"],
     XenoForgePrompt: ["prompt", "separator", "used_outputs"],
-    XenoForgeSaveImage: ["calculate_hash", "date_folder", "name_style", "forge_metadata"],
+    XenoForgeSaveImage: ["calculate_hash", "date_folder", "name_style", "forge_metadata", "disabled_blocks"],
     XenoForgeUpscale: ["image", "upscale_method", "scale", "multiple", "result"],
 };
 

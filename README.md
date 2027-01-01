@@ -549,6 +549,10 @@ All in *Settings → XenoForge*, one section per node:
   `00012-1234567890-model.png` or `ComfyUI_00012_.png` (ComfyUI's naming).
 - Write Forge metadata (default on): the `parameters` text; ComfyUI's
   workflow is saved either way.
+- Disabled prompt blocks in Forge metadata (default on): XenoForge Prompt's
+  switched-off blocks are written too, as comments (`/* ... */`). Forge Neo
+  ignores them when generating; other programs and websites may show or use
+  them as part of the prompt.
 - Calculate model hashes (default on): the first save with a model reads the
   file once (10-30 s for an SDXL checkpoint) and caches the hash in
   `user/xenoforge_hashes.json`. Off: no new hashes, cached ones still used.

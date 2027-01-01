@@ -57,6 +57,12 @@ empty.
 Without a KSampler (e.g. SamplerCustomAdvanced) no `parameters` are
 written: Forge would read the remaining "Size" line as the prompt.
 
+**Disabled blocks** - XenoForge Prompt's switched-off blocks are written too,
+in their place, as comments: `/* red dress */`. Forge Neo ignores comments
+when generating; other programs and websites may show or use them as part of
+the prompt. *Settings → XenoForge → Save Image → Disabled prompt blocks in
+Forge metadata* off: only the text that was used.
+
 **Model hash** - as Forge Neo: the first 10 characters of the model file's
 sha256; Civitai recognises the model by it. The first save with a model
 reads the whole file once (10-30 s for an SDXL checkpoint, shown in the

@@ -18,6 +18,7 @@ const SETTING_KEEP_FOLDER = "XenoForgeSaveImage.SaveButtonFolder";
 const SETTING_DATE_FOLDER = "XenoForgeSaveImage.DateFolder";
 const SETTING_NAME_STYLE = "XenoForgeSaveImage.FileName";
 const SETTING_FORGE_META = "XenoForgeSaveImage.ForgeMetadata";
+const SETTING_DISABLED_BLOCKS = "XenoForgeSaveImage.DisabledBlocks";
 const NAME_STYLES = [
     { value: "number-seed", text: "00012-1234567890.png (Forge)" },
     { value: "number", text: "00012.png" },
@@ -34,6 +35,7 @@ const HIDDEN_FROM_SETTINGS = {
         return NAME_STYLES.some((s) => s.value === v) ? v : "number-seed";
     },
     forge_metadata: () => getSetting(SETTING_FORGE_META, true) !== false,
+    disabled_blocks: () => getSetting(SETTING_DISABLED_BLOCKS, true) !== false,
 };
 
 function getSetting(id, fallback) {
@@ -71,6 +73,16 @@ app.registerExtension({
             name: "Write Forge metadata (parameters)",
             tooltip: "The Forge / A1111 \"parameters\" text (prompts, steps, sampler, seed, model, ...) that Forge's PNG Info and Civitai read. "
                 + "ComfyUI's own workflow is saved either way.",
+            type: "boolean",
+            defaultValue: true,
+        },
+        {
+            id: SETTING_DISABLED_BLOCKS,
+            category: ["XenoForge", "Save Image", "Disabled blocks"],
+            name: "Disabled prompt blocks in Forge metadata",
+            tooltip: "Also writes XenoForge Prompt's switched-off blocks into the Forge metadata, as comments: /* ... */. "
+                + "Forge Neo ignores them when generating; other programs and websites may show or use them as part of the prompt. "
+                + "Off: only the text that was used.",
             type: "boolean",
             defaultValue: true,
         },
