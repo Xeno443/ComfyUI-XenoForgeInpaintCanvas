@@ -1,8 +1,12 @@
-# XenoForge Inpaint Canvas
+# XenoForge
 
-A Forge-style inpaint canvas **inside a ComfyUI node**: load an image, paint
-the mask right in the workflow, and wire the node's `image` and mask outputs
-into your inpaint setup. No extra dialog, no separate editor window.
+Forge-style comfort for ComfyUI. At its heart is an inpaint canvas **inside a
+node**: load an image, paint the mask right in the workflow, and wire the
+node's `image` and mask outputs into your inpaint setup. No extra dialog, no
+separate editor window. Around it: ControlNet in one node, a prompt node,
+Forge-style saving, upscaling and background removal.
+
+(Until 0.6 this pack was called "XenoForge Inpaint Canvas".)
 
 ## Features
 
@@ -24,6 +28,9 @@ What this pack adds on top of standard ComfyUI:
   large live preview during sampling (full image or bbox).
 - **Forge-style inpaint helpers** - "Only masked" crop and merge (padding
   in pixels, Forge's mask blur) and Forge's step modes.
+- **ControlNet in one node** - image, preprocessor, map preview and ControlNet
+  together: Canny, Depth, OpenPose, Scribble and Lineart for SDXL and Anima,
+  without other node packs.
 - **Prompt node with switchable blocks** - one block per character or
   area, switched on and off with a click or Alt + number, so you inpaint one
   part at a time without retyping the prompt. With tag autocomplete.
@@ -37,9 +44,10 @@ What this pack adds on top of standard ComfyUI:
   the cut-out with transparency, also without running the workflow.
 - **Lock the view** - stops the mouse wheel from zooming the workflow by accident
   while you paint.
-- **No extra Python requirements, no model-specific code** - should work
-  with any model ComfyUI can sample with; SDXL and Krea 2 example workflows
-  are in ComfyUI's template browser.
+- **No extra Python requirements, and inpainting for any model** - the inpaint
+  nodes should work with any model ComfyUI can sample with (ControlNet: SDXL
+  and Anima); SDXL and Krea 2 example workflows are in ComfyUI's template
+  browser.
 
 Works with the classic node renderer and with Nodes 2.0. Every node has a
 help page in ComfyUI's node help panel (select the node, then the **(i)**
@@ -48,7 +56,8 @@ button in the toolbar above it, or the node library).
 ## Nodes
 
 The inpaint nodes are in the category *image/inpaint*, XenoForge Prompt in
-*model/conditioning* (next to CLIP Text Encode), XenoForge Save Image in
+*model/conditioning* (next to CLIP Text Encode), XenoForge ControlNet in
+*model/conditioning/controlnet*, XenoForge Save Image in
 *image* (next to Save Image), XenoForge Upscale in *image/upscaling*,
 XenoForge Remove Background in *image/background removal*, XenoForge Lock View in *utils*. Click a picture for the full size; each node also has a longer help page in ComfyUI (see above).
 
@@ -351,6 +360,41 @@ It works in parallel to the workflow: a run never removes anything, the node
 hands out the image it shows. The `image` output has transparency (Save Image
 writes a transparent PNG), `mask` is the subject.
 
+### XenoForge ControlNet
+
+<p align="center"><a href="images/XenoForge_ControlNet.png"><img src="images/thumbs/XenoForge_ControlNet.jpg" alt="XenoForge ControlNet"></a></p>
+
+ControlNet without wiring up five nodes: paste, drop or load an image (or
+connect one), pick a type, and put the node between the prompt and the sampler.
+*Preview map* shows what the ControlNet gets, without a run, also as an overlay
+on the image, and follows the settings.
+
+| Type | Preprocessors |
+|---|---|
+| Canny | canny |
+| Depth | Depth Anything 3 |
+| OpenPose | SDPose (several characters, also drawn and animal ones) |
+| Scribble | XDoG, HED |
+| Lineart | anime, realistic, standard |
+
+Each type also takes a finished map (*none (image is a map)*). *weight*, *start*
+and *end* set how strongly and how long the ControlNet works. With *width* and
+*height* connected, the map is made at exactly the final size.
+
+ControlNet files you need:
+
+- **SDXL, Illustrious, NoobAI:** the
+  [ProMax union file](https://huggingface.co/xinsir/controlnet-union-sdxl-1.0)
+  (`diffusion_pytorch_model_promax.safetensors`, 2.4 GB) in `models/controlnet`
+  covers all types.
+- **Anima:** [Anima-LLLite](https://huggingface.co/Comfy-Org/Anima-LLLite) files
+  (7-22 MB) in `models/model_patches`, one per type. Lineart, Canny and Depth
+  follow well in our tests, OpenPose hardly has any effect.
+
+Other base models stop with a message. The preprocessor models are downloaded
+on first use (Depth 1.3 GB, OpenPose 1.9 GB, the line models 16-208 MB). Depth,
+OpenPose and Anima need a recent ComfyUI.
+
 ### XenoForge Lock View
 
 <p align="center"><a href="images/XenoForge_Lock.png"><img src="images/thumbs/XenoForge_Lock.jpg" alt="XenoForge Lock View"></a></p>
@@ -531,6 +575,11 @@ All in *Settings → XenoForge*, one section per node:
   maximize, undo, redo and clear; *Reset to default* button.
 - Auto-mask: default model and which models appear in the dropdown.
 
+**ControlNet**
+
+- Open maps as (default *Overlay*): how a new map is shown, over the image or
+  on its own.
+
 **Prompt**
 
 - Block separator between BASE and the blocks (default `\n` = line break;
@@ -561,8 +610,8 @@ All in *Settings → XenoForge*, one section per node:
 
 ## Install
 
-- **ComfyUI-Manager**: *Custom Nodes Manager* → search "XenoForge Inpaint
-  Canvas" → Install, or *Install via Git URL* with
+- **ComfyUI-Manager**: *Custom Nodes Manager* → search "XenoForge" →
+  Install, or *Install via Git URL* with
   `https://github.com/Xeno443/ComfyUI-XenoForgeInpaintCanvas`.
 - **Manually**: clone the repository into `ComfyUI/custom_nodes/`.
 
@@ -606,6 +655,11 @@ MIT, see [LICENSE](LICENSE). Third-party code in `automask/birefnet_v2/`:
   [timm](https://github.com/huggingface/pytorch-image-models) by Ross
   Wightman, Apache License 2.0 (see `automask/birefnet_v2/NOTICE`).
 
+`controlnet_lines.py` follows the networks of
+[Informative Drawings](https://github.com/carolineec/informative-drawings) (MIT),
+[Anime2Sketch](https://github.com/Mukosame/Anime2Sketch) (MIT) and
+[ControlNetHED](https://github.com/lllyasviel/ControlNet) (Apache License 2.0).
+
 Model weights are not part of this repository:
 
 - **BiRefNet-V2** uses a DINOv3 backbone, so the **DINOv3 License** applies to
@@ -614,6 +668,10 @@ Model weights are not part of this repository:
   license.
 - **BiRefNet (ComfyUI core)**: from the
   [Comfy-Org/BiRefNet](https://huggingface.co/Comfy-Org/BiRefNet) repository.
+- **ControlNet preprocessors**: Depth Anything 3 (Apache 2.0) and SDPose (MIT)
+  from Comfy-Org, the line models from
+  [lllyasviel/Annotators](https://huggingface.co/lllyasviel/Annotators). The
+  Anima ControlNet files are under Anima's non-commercial license.
 - **InSPyReNet**: through the
   [transparent-background](https://github.com/plemeri/transparent-background)
   library, MIT.
