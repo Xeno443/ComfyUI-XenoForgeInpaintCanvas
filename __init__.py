@@ -8,6 +8,7 @@ from .canvas_node import XenoForgeInpaintCanvas, XenoForgeInpaintCanvasAutoMask
 from .inpaint_size import XenoForgeInpaintSizeFromMask
 from .inpaint_merge import XenoForgeInpaintPrepare, XenoForgeInpaintMerge
 from .result_node import XenoForgeInpaintResult
+from .area_preview_node import XenoForgeInpaintAreaPreview
 from .inpaint_steps import XenoForgeInpaintSteps
 from .prompt_node import XenoForgePrompt
 from .save_node import XenoForgeSaveImage
@@ -26,7 +27,7 @@ WEB_DIRECTORY = "./js"
 class XenoForgeInpaintCanvasExtension(ComfyExtension):
     @override
     async def get_node_list(self) -> list[type[io.ComfyNode]]:
-        return [XenoForgeInpaintCanvas, XenoForgeInpaintCanvasAutoMask, XenoForgeInpaintSizeFromMask, XenoForgeInpaintPrepare, XenoForgeInpaintMerge, XenoForgeInpaintSteps, XenoForgeInpaintResult, XenoForgePrompt, XenoForgeSaveImage, XenoForgeUpscale, XenoForgeRemoveBackground, XenoForgeControlNet, XenoForgeControlNetMap, XenoForgeLockView]
+        return [XenoForgeInpaintCanvas, XenoForgeInpaintCanvasAutoMask, XenoForgeInpaintSizeFromMask, XenoForgeInpaintPrepare, XenoForgeInpaintMerge, XenoForgeInpaintSteps, XenoForgeInpaintResult, XenoForgeInpaintAreaPreview, XenoForgePrompt, XenoForgeSaveImage, XenoForgeUpscale, XenoForgeRemoveBackground, XenoForgeControlNet, XenoForgeControlNetMap, XenoForgeLockView]
 
 
 async def comfy_entrypoint() -> XenoForgeInpaintCanvasExtension:

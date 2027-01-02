@@ -320,6 +320,18 @@
     pointer-events: none;
 }
 
+/* Rectangle around the whole mask (setting). The dark outline keeps it
+   visible on any image. */
+.fic-root .fic-box-frame {
+    display: none;
+    position: absolute;
+    box-sizing: content-box;
+    margin: -2px 0 0 -2px;
+    border: 2px solid;
+    outline: 1px solid rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+}
+
 .fic-root .fic-hint {
     position: absolute;
     inset: 0;
@@ -421,4 +433,10 @@
     color: inherit;
     font-size: 1rem;
     cursor: pointer;
+}
+
+/* Inpaint Area Preview: its hints can be a sentence. */
+.fic-root .fic-area-hint {
+    padding: 16px;
+    text-align: center;
 }

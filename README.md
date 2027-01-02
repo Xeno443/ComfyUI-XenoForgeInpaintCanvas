@@ -26,6 +26,8 @@ What this pack adds on top of standard ComfyUI:
   Forge's "send to inpaint".
 - **Result view** - compare slider against the original with optional
   large live preview during sampling (full image or bbox).
+- **See the inpaint area while you paint** - a preview of exactly what is sent
+  to the sampler, padding included, without a run.
 - **Forge-style inpaint helpers** - "Only masked" crop and merge (padding
   in pixels, Forge's mask blur) and Forge's step modes.
 - **ControlNet in one node** - image, preprocessor, map preview and ControlNet
@@ -88,7 +90,8 @@ reopened.
 - **Maximize** - shows the editor in the whole browser window (F, Esc to
   leave).
 - **Bottom bar** - the mask size (e.g. `Mask 412×380`, the box around all
-  masked pixels) and status messages.
+  masked pixels) and status messages. The box can also be shown as a
+  rectangle over the image (*Settings → Show a rectangle around the mask*).
 - **Right-click menu** (title bar or grey area) - *Clear image* empties the
   node (image and mask), e.g. before sharing a workflow.
 - **Outputs** - `image`; `soft_mask` (as painted, grey where you painted
@@ -249,6 +252,27 @@ result.
   Quality and size follow ComfyUI's own preview settings (*Live preview
   method*, launch option `--preview-size`). VideoHelperSuite's animated
   sampling previews work too (limited to 512 px by VHS).
+
+### Inpaint Area Preview
+
+Shows the part of the image that is sent to the sampler, padding included,
+live while you paint the mask - no run needed. A forgotten dot far away that
+makes the area much larger shows up at once.
+
+- **source** (input) - any output that comes after Inpaint Prepare, e.g. its
+  `image`, or the output of a subgraph that contains it (as in the example
+  workflows). The node follows the connection back to Prepare; it is not part
+  of a run.
+- **Bottom bar** - e.g. `Area 167×264 → 832×1312`: the area in image pixels →
+  the size it is sampled at. The larger the right side compared to the left,
+  the more detail the model can add.
+- **Works with** the Inpaint Canvas nodes and with ComfyUI's Load Image: then
+  it follows when you save the mask in ComfyUI's mask editor.
+- **Copy / Center / Maximize** - as on Inpaint Result.
+- If a value is only known during a run (e.g. a width calculated by another
+  node), the node says so and shows the area of the last run.
+
+More: [help page](js/docs/XenoForgeInpaintAreaPreview.md).
 
 ### XenoForge Prompt
 
@@ -499,7 +523,8 @@ default* button. Ctrl+C, Ctrl+V, Shift and the mouse are fixed.
 The bottom bar shows the mask size (e.g. `Mask 412×380`): the
 box around all masked areas, in image pixels. Use it to see at a glance
 whether the inpaint area is far smaller or larger than your model's native
-resolution.
+resolution. A setting shows the box as a rectangle over the image; the area
+with padding is shown by [Inpaint Area Preview](#inpaint-area-preview).
 
 Unsaved painting survives ComfyUI's own workflow undo and switching workflow
 tabs (kept in the browser until the page is reloaded).
@@ -550,6 +575,8 @@ All in *Settings → XenoForge*, one section per node:
 - Mask overlay color, opacity and style (solid, checkerboard in the overlay
   color, black / white checkerboard): display only, the mask outputs don't
   change.
+- Show a rectangle around the mask (default off) and its color: the box around
+  everything painted, without padding. Display only.
 - Undo steps (default 16, max 50).
 - Show the "Send to Inpaint Canvas" button on Preview / Save Image /
   Inpaint Result nodes. After a run the button reads "⚠ Send to Inpaint

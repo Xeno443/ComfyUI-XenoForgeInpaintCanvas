@@ -13,6 +13,7 @@
 
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { maskBox } from "./inpaint_area.js";
 
 const TAG = "[XenoForge Inpaint Canvas]";
 const NODE_CLASS = "XenoForgeInpaintCanvas";
@@ -39,6 +40,8 @@ const MAX_PIXEL_SCALE = 16; // max zoom: one image pixel = 16 CSS px
 const SETTING_COLOR = "XenoForgeInpaintCanvas.MaskColor";
 const SETTING_OPACITY = "XenoForgeInpaintCanvas.MaskOpacity";
 const SETTING_STYLE = "XenoForgeInpaintCanvas.MaskStyle";
+const SETTING_BOX = "XenoForgeInpaintCanvas.MaskBox";
+const SETTING_BOX_COLOR = "XenoForgeInpaintCanvas.MaskBoxColor";
 const SETTING_UNDO = "XenoForgeInpaintCanvas.UndoSteps";
 const SETTING_SEND_BUTTON = "XenoForgeInpaintCanvas.SendButton";
 const SETTING_REQUIRE_MASK = "XenoForgeInpaintCanvas.RequireMask";
@@ -53,6 +56,7 @@ const SEND_BUTTON_NODES = new Set(["PreviewImage", "SaveImage", "XenoForgeSaveIm
 const CHECKER_SIZE = 10; // image px per square (as Forge Neo)
 const DEFAULT_COLOR = "ff3c3c";
 const DEFAULT_OPACITY = 50;
+const DEFAULT_BOX_COLOR = "ffd400";
 
 const editors = new WeakMap(); // node -> CanvasEditor
 
@@ -112,14 +116,22 @@ function setOverlayStyle(v) {
 }
 
 // Comfy's colour setting stores "rrggbb" or "rrggbbaa", without "#".
-function parseColor(v) {
+function parseColor(v, fallback = DEFAULT_COLOR) {
     const m = /^#?([0-9a-f]{6})/i.exec(String(v ?? ""));
-    return `#${m ? m[1] : DEFAULT_COLOR}`;
+    return `#${m ? m[1] : fallback}`;
 }
 
 function setOverlayColor(v) {
     overlay.color = parseColor(v);
     refreshOverlay();
+}
+
+// Rectangle around the whole mask (settings; display only).
+const boxFrame = { show: false, color: `#${DEFAULT_BOX_COLOR}` };
+
+function setBoxFrame(changes) {
+    Object.assign(boxFrame, changes);
+    for (const ed of liveEditors) ed.updateBoxFrame();
 }
 
 const undoConfig = { steps: DEFAULT_UNDO_STEPS };
@@ -656,27 +668,6 @@ function regionCanvas(region, w, h) {
 
 // ---------- mask box readout ----------
 
-// Box around all pixels with alpha > 0: { w, h } or null for an empty mask.
-// Rows from top and bottom first, then columns only within those rows.
-function maskBox(alpha, w, h) {
-    const rowHas = (y) => {
-        for (let i = y * w, end = i + w; i < end; i++) if (alpha[i]) return true;
-        return false;
-    };
-    let top = 0;
-    while (top < h && !rowHas(top)) top++;
-    if (top === h) return null;
-    let bottom = h - 1;
-    while (!rowHas(bottom)) bottom--;
-    let left = w, right = -1;
-    for (let y = top; y <= bottom; y++) {
-        const row = y * w;
-        for (let x = 0; x < left; x++) if (alpha[row + x]) { left = x; break; }
-        for (let x = w - 1; x > right; x--) if (alpha[row + x]) { right = x; break; }
-    }
-    return { w: right - left + 1, h: bottom - top + 1 };
-}
-
 const boxCache = new WeakMap(); // undo snapshot -> box (snapshots are never changed)
 
 // ---------- zoomable image area (shared: canvas, Inpaint Result) ----------
@@ -698,7 +689,7 @@ class ImageArea {
     }
 
     // ----- hooks -----
-    copySource() { return null; } // loaded <img> the Copy button copies, or null
+    copySource() { return null; } // loaded <img> or <canvas> the Copy button copies, or null
     copyTitle() { return "Copy the image to the clipboard (PNG, Ctrl+C)"; }
     contentSize() { return null; } // { w, h } in image px, or null
     layers() { return []; } // elements placed in the content box
@@ -788,16 +779,18 @@ class ImageArea {
             return this.flashStatus("Copy needs the browser clipboard (page on localhost or https)", true);
         }
         const img = this.copySource();
-        if (!img?.complete || !img.naturalWidth) return this.flashStatus("No image to copy", true);
+        const width = img?.naturalWidth ?? img?.width; // <img> or <canvas>
+        const height = img?.naturalHeight ?? img?.height;
+        if (!width || img.complete === false) return this.flashStatus("No image to copy", true);
         const png = new Promise((resolve, reject) => {
             const c = document.createElement("canvas");
-            c.width = img.naturalWidth;
-            c.height = img.naturalHeight;
+            c.width = width;
+            c.height = height;
             c.getContext("2d").drawImage(img, 0, 0);
             c.toBlob((b) => (b ? resolve(b) : reject(new Error("could not encode PNG"))), "image/png");
         });
         navigator.clipboard.write([new ClipboardItem({ "image/png": png })])
-            .then(() => this.flashStatus(`Image copied (${img.naturalWidth}×${img.naturalHeight})`))
+            .then(() => this.flashStatus(`Image copied (${width}×${height})`))
             .catch((err) => this.flashStatus(`Copy failed: ${err?.message || err}`, true));
     }
 
@@ -982,6 +975,7 @@ class CanvasEditor extends ImageArea {
 
         this.image = el("img", { class: "fic-image", draggable: "false" });
         this.mask = el("canvas", { class: "fic-mask" });
+        this.boxFrame = el("div", { class: "fic-box-frame" });
         this.cursor = el("div", { class: "fic-cursor" });
         this.hint = el("div", { class: "fic-hint", text: "Drop, paste (Ctrl+V) or load an image" });
         // The image area takes focus (shortcuts, paste) and, while focused, keeps
@@ -990,10 +984,10 @@ class CanvasEditor extends ImageArea {
         // (data-capture-wheel only needs the focused element to be inside it.)
         if (FOCUS_SINK) {
             this.keySink = el("textarea", { class: "fic-keys", readonly: "", tabindex: "-1", "aria-hidden": "true", autocomplete: "off", spellcheck: "false" });
-            this.stage = el("div", { class: "fic-stage", "data-capture-wheel": "true" }, [this.image, this.mask, this.cursor, this.hint, this.keySink]);
+            this.stage = el("div", { class: "fic-stage", "data-capture-wheel": "true" }, [this.image, this.mask, this.boxFrame, this.cursor, this.hint, this.keySink]);
             this.focusEl = this.keySink;
         } else {
-            this.stage = el("div", { class: "fic-stage", tabindex: "-1", "data-capture-wheel": "true" }, [this.image, this.mask, this.cursor, this.hint]);
+            this.stage = el("div", { class: "fic-stage", tabindex: "-1", "data-capture-wheel": "true" }, [this.image, this.mask, this.boxFrame, this.cursor, this.hint]);
             this.focusEl = this.stage;
         }
 
@@ -1186,6 +1180,7 @@ class CanvasEditor extends ImageArea {
 
     afterLayout() {
         this.updateCursorSize();
+        this.updateBoxFrame();
     }
 
     canPan() {
@@ -1558,20 +1553,43 @@ class CanvasEditor extends ImageArea {
         return true;
     }
 
-    // Toolbar readout: size of the box around all masked pixels, in image
-    // pixels. Computed from the current undo snapshot (cached per snapshot).
-    updateBoxReadout() {
+    // Box around all masked pixels { x, y, w, h } in image pixels, null = no
+    // mask, undefined = no image. From the current undo snapshot (cached), so
+    // it changes when a stroke ends.
+    currentBox() {
         const alpha = this.history?.[this.historyIndex];
-        if (!alpha || !this.hasImage()) {
-            this.boxReadout.textContent = "";
-            return;
-        }
+        if (!alpha || !this.hasImage()) return undefined;
         let box = boxCache.get(alpha);
         if (box === undefined) {
             box = maskBox(alpha, this.mask.width, this.mask.height);
             boxCache.set(alpha, box);
         }
-        this.boxReadout.textContent = box ? `Mask ${box.w}×${box.h}` : "No mask";
+        return box;
+    }
+
+    // Bottom bar: the box's size.
+    updateBoxReadout() {
+        const box = this.currentBox();
+        if (box === undefined) this.boxReadout.textContent = "";
+        else this.boxReadout.textContent = box ? `Mask ${box.w}×${box.h}` : "No mask";
+        this.updateBoxFrame();
+    }
+
+    // The box as a rectangle over the image (setting). An element, not drawn
+    // into the mask: the line keeps its width at any zoom.
+    updateBoxFrame() {
+        const box = boxFrame.show && this.view ? this.currentBox() : null;
+        const s = this.boxFrame.style;
+        s.display = box ? "block" : "none";
+        if (!box) return;
+        const { left, top, dw, dh } = this.view;
+        const kx = dw / this.mask.width;
+        const ky = dh / this.mask.height;
+        s.left = `${left + box.x * kx}px`;
+        s.top = `${top + box.y * ky}px`;
+        s.width = `${box.w * kx}px`;
+        s.height = `${box.h * ky}px`;
+        s.borderColor = boxFrame.color;
     }
 
     // ----- session memory -----
@@ -1781,6 +1799,23 @@ app.registerExtension({
             onChange: (v) => setOverlayStyle(v),
         },
         {
+            id: SETTING_BOX,
+            category: ["XenoForge", "Inpaint Canvas: Mask box", "Show"],
+            name: "Show a rectangle around the mask",
+            tooltip: "Display only. The box around all masked areas, without padding. Also shows forgotten dots far away. With padding: Inpaint Area Preview.",
+            type: "boolean",
+            defaultValue: false,
+            onChange: (v) => setBoxFrame({ show: v === true }),
+        },
+        {
+            id: SETTING_BOX_COLOR,
+            category: ["XenoForge", "Inpaint Canvas: Mask box", "Color"],
+            name: "Rectangle color",
+            type: "color",
+            defaultValue: DEFAULT_BOX_COLOR,
+            onChange: (v) => setBoxFrame({ color: parseColor(v, DEFAULT_BOX_COLOR) }),
+        },
+        {
             id: SETTING_UNDO,
             category: ["XenoForge", "Inpaint Canvas: Editing", "Undo steps"],
             name: "Undo steps",
@@ -1845,6 +1880,7 @@ app.registerExtension({
         setOverlayOpacity(s.get(SETTING_OPACITY));
         setOverlayStyle(s.get(SETTING_STYLE));
         setUndoSteps(s.get(SETTING_UNDO));
+        setBoxFrame({ show: s.get(SETTING_BOX) === true, color: parseColor(s.get(SETTING_BOX_COLOR), DEFAULT_BOX_COLOR) });
     },
 
     // Right-click menu of any node showing an image: "Send to Inpaint Canvas"
@@ -2020,4 +2056,16 @@ export function registerEditorClass(nodeClass, EditorClass) {
     editorClasses.set(nodeClass, EditorClass);
 }
 
-export { CanvasEditor, ImageArea, el, iconButton, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton, bindRequireMaskWidget, upstreamCanvasImage, setSendPending, uploadBlob, canvasToBlob, viewUrl, loadImageElement };
+// The mask / image of a canvas node, for Inpaint Area Preview; null for other nodes.
+function canvasSource(node) {
+    const ed = editors.get(node);
+    return ed && { image: ed.image, alpha: ed.hasImage() ? ed.history[ed.historyIndex] : null, w: ed.mask.width, h: ed.mask.height };
+}
+
+// Settings at queue time that change the mask / area.
+const maskSettings = () => ({
+    hardMaskDrop: getSetting(SETTING_HARD_MASK_DROP, 0),
+    greyPasteBack: getSetting(SETTING_GREY_PASTE_BACK, "full") === "as_mask" ? "as_mask" : "full",
+});
+
+export { canvasSource, maskSettings, CanvasEditor, ImageArea, el, iconButton, TAG, FOCUS_SINK, addUiWidget, addUiIntSlider, addSendButton, bindRequireMaskWidget, upstreamCanvasImage, setSendPending, uploadBlob, canvasToBlob, viewUrl, loadImageElement };
