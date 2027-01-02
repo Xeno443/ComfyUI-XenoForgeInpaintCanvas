@@ -127,7 +127,7 @@ function setOverlayColor(v) {
 }
 
 // Rectangle around the whole mask (settings; display only).
-const boxFrame = { show: false, color: `#${DEFAULT_BOX_COLOR}` };
+const boxFrame = { show: true, color: `#${DEFAULT_BOX_COLOR}` };
 
 function setBoxFrame(changes) {
     Object.assign(boxFrame, changes);
@@ -1804,8 +1804,8 @@ app.registerExtension({
             name: "Show a rectangle around the mask",
             tooltip: "Display only. The box around all masked areas, without padding. Also shows forgotten dots far away. With padding: Inpaint Area Preview.",
             type: "boolean",
-            defaultValue: false,
-            onChange: (v) => setBoxFrame({ show: v === true }),
+            defaultValue: true,
+            onChange: (v) => setBoxFrame({ show: v !== false }),
         },
         {
             id: SETTING_BOX_COLOR,
@@ -1880,7 +1880,7 @@ app.registerExtension({
         setOverlayOpacity(s.get(SETTING_OPACITY));
         setOverlayStyle(s.get(SETTING_STYLE));
         setUndoSteps(s.get(SETTING_UNDO));
-        setBoxFrame({ show: s.get(SETTING_BOX) === true, color: parseColor(s.get(SETTING_BOX_COLOR), DEFAULT_BOX_COLOR) });
+        setBoxFrame({ show: s.get(SETTING_BOX) !== false, color: parseColor(s.get(SETTING_BOX_COLOR), DEFAULT_BOX_COLOR) });
     },
 
     // Right-click menu of any node showing an image: "Send to Inpaint Canvas"

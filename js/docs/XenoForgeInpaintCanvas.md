@@ -48,9 +48,9 @@ only), with a *Reset to default* button. Ctrl+C, Ctrl+V, Shift and the mouse
 are fixed. Button tooltips show the current keys.
 
 The bottom bar shows the mask size (e.g. `Mask 412×380`): the box around all
-masked areas, in image pixels. *Settings > XenoForge > Show a rectangle
-around the mask* draws this box over the image, in a color of your choice
-(default off). It has no padding; **Inpaint Area Preview** shows the area with
+masked areas, in image pixels. The yellow rectangle over the image is this
+box; *Settings > XenoForge > Show a rectangle around the mask* turns it off,
+and its color can be changed there too. It has no padding; **Inpaint Area Preview** shows the area with
 padding.
 
 ## Empty mask

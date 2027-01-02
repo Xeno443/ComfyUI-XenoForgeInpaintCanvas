@@ -90,8 +90,8 @@ reopened.
 - **Maximize** - shows the editor in the whole browser window (F, Esc to
   leave).
 - **Bottom bar** - the mask size (e.g. `Mask 412×380`, the box around all
-  masked pixels) and status messages. The box can also be shown as a
-  rectangle over the image (*Settings → Show a rectangle around the mask*).
+  masked pixels) and status messages. The yellow rectangle over
+  the image is this box (*Settings → Show a rectangle around the mask*).
 - **Right-click menu** (title bar or grey area) - *Clear image* empties the
   node (image and mask), e.g. before sharing a workflow.
 - **Outputs** - `image`; `soft_mask` (as painted, grey where you painted
@@ -254,6 +254,8 @@ result.
   sampling previews work too (limited to 512 px by VHS).
 
 ### Inpaint Area Preview
+
+<p align="center"><a href="images/Inpaint_Area_Preview.png"><img src="images/thumbs/Inpaint_Area_Preview.jpg" alt="Inpaint Area Preview"></a></p>
 
 Shows the part of the image that is sent to the sampler, padding included,
 live while you paint the mask - no run needed. A forgotten dot far away that
@@ -523,7 +525,7 @@ default* button. Ctrl+C, Ctrl+V, Shift and the mouse are fixed.
 The bottom bar shows the mask size (e.g. `Mask 412×380`): the
 box around all masked areas, in image pixels. Use it to see at a glance
 whether the inpaint area is far smaller or larger than your model's native
-resolution. A setting shows the box as a rectangle over the image; the area
+resolution. The yellow rectangle over the image shows the box; the area
 with padding is shown by [Inpaint Area Preview](#inpaint-area-preview).
 
 Unsaved painting survives ComfyUI's own workflow undo and switching workflow
@@ -575,7 +577,7 @@ All in *Settings → XenoForge*, one section per node:
 - Mask overlay color, opacity and style (solid, checkerboard in the overlay
   color, black / white checkerboard): display only, the mask outputs don't
   change.
-- Show a rectangle around the mask (default off) and its color: the box around
+- Show a rectangle around the mask (default on) and its color: the box around
   everything painted, without padding. Display only.
 - Undo steps (default 16, max 50).
 - Show the "Send to Inpaint Canvas" button on Preview / Save Image /
